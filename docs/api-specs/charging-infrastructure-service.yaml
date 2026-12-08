@@ -1,0 +1,1556 @@
+openapi: 3.0.3
+
+info:
+  title: EVRoute Charging Infrastructure API
+  version: 1.0.0
+  description: |
+    API REST công khai cho Charging Infrastructure service.
+
+    API hỗ trợ các chức năng MVP gồm bản đồ trạm, tìm kiếm văn bản, tìm kiếm
+    không gian, bộ lọc, thông tin chi tiết, trạng thái khả dụng, dữ liệu danh mục,
+    thống kê cơ bản và bản đồ nhiệt mật độ trạm.
+
+    Quy tắc dữ liệu:
+    - Giá trị chưa biết được giữ là `null`; API không chuyển số lượng chưa biết thành 0.
+    - Availability là dữ liệu quan sát, không phải lượt đặt chỗ hoặc cam kết còn tài nguyên.
+    - Quan sát availability đã cũ hoặc không tồn tại được biểu diễn bằng `UNKNOWN`.
+    - Giá chỉ mang tính tham khảo và có thể khác số tiền giao dịch cuối cùng.
+    - Trên `StationSummary.referencePrices`, giá được chọn theo khung giờ hiệu lực tại thời điểm request (theo múi giờ trạm, hỗ trợ cả khung giờ qua nửa đêm và giá cả ngày); nếu cùng một `priceType` có nhiều dịch vụ khớp thì lấy mức giá hiệu lực thấp nhất làm tham khảo.
+    - Các bộ lọc cấp dịch vụ (`operatorIds`, `serviceTypes`, `priceType`/`maxPriceAmount`, `hasPrice`) phải khớp trên cùng một `station_service`; các bộ lọc năng lực sạc (`connectorTypeCodes`, `currentTypes`, `minPowerKw`, `maxPowerKw`) phải khớp trên cùng một `charging_capability` thuộc `station_service` đó.
+    - Định tuyến, đặt chỗ và thanh toán nằm ngoài contract này.
+  contact:
+    name: EVRoute Team
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
+
+servers:
+  - url: http://localhost:5001/api/v1
+    description: Môi trường local - truy cập trực tiếp service
+  - url: http://localhost:8080/charging-infrastructure/api/v1
+    description: Môi trường local - truy cập qua API Gateway
+
+tags:
+  - name: Operations
+    description: Các endpoint kiểm tra trạng thái hoạt động của service.
+  - name: Stations
+    description: Tìm kiếm và truy xuất dữ liệu hạ tầng sạc.
+  - name: Reference Data
+    description: Truy xuất dữ liệu danh mục dùng cho bộ lọc của bounded context này.
+  - name: Statistics
+    description: Truy xuất số liệu tổng hợp và mật độ trạm cơ bản.
+
+security: []
+
+paths:
+  /health:
+    get:
+      tags: [Operations]
+      summary: Kiểm tra trạng thái service
+      description: Trả về `ok` khi ứng dụng đang hoạt động và sẵn sàng nhận request.
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service đang hoạt động bình thường.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+                service: charging-infrastructure-service
+                timestamp: '2026-12-01T10:15:30Z'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /stations:
+    get:
+      tags: [Stations]
+      summary: Tìm kiếm và lọc trạm (dạng danh sách phân trang)
+      description: |
+        Trả về danh sách trạm có phân trang cho màn hình tìm kiếm và danh sách.
+        Client bản đồ cần tải số lượng lớn marker nên dùng `GET /stations/map-pins`.
+
+        Quy tắc tìm kiếm & lọc:
+        - Tìm kiếm văn bản (`q`) đối sánh tên và địa chỉ trạm sau khi chuẩn hóa (không phân biệt hoa thường/dấu tiếng Việt).
+        - `bbox` giới hạn kết quả trong vùng bản đồ đang hiển thị (chỉ trạm có tọa độ mới khớp `bbox`).
+        - Các bộ lọc khác nhau kết hợp theo điều kiện AND; nhiều giá trị trong cùng bộ lọc kết hợp theo điều kiện OR.
+        - Bộ lọc dịch vụ (`operatorIds`, `serviceTypes`, `priceType`/`maxPriceAmount`, `hasPrice`) khớp trên cùng một `station_service`; bộ lọc cấu hình sạc (`connectorTypeCodes`, `currentTypes`, `minPowerKw`, `maxPowerKw`) khớp trên cùng một `charging_capability` của dịch vụ đó.
+        - Khi `openNow=true`, API loại các trạm chưa có dữ liệu giờ hoạt động, trừ khi `includeUnknownOpeningHours=true`.
+
+        Quy tắc validate (`400 INVALID_REQUEST`):
+        - Gửi `maxPriceAmount` mà thiếu `priceType`.
+        - `minPowerKw > maxPowerKw`.
+        - `bbox` sai định dạng, vượt miền WGS84 hoặc `minLongitude >= maxLongitude` / `minLatitude >= maxLatitude`.
+      operationId: searchStations
+      parameters:
+        - $ref: '#/components/parameters/SearchQuery'
+        - $ref: '#/components/parameters/BoundingBox'
+        - $ref: '#/components/parameters/AdministrativeAreaIds'
+        - $ref: '#/components/parameters/OperatorIds'
+        - $ref: '#/components/parameters/ServiceTypes'
+        - $ref: '#/components/parameters/ConnectorTypeCodes'
+        - $ref: '#/components/parameters/CurrentTypes'
+        - $ref: '#/components/parameters/MinPowerKw'
+        - $ref: '#/components/parameters/MaxPowerKw'
+        - $ref: '#/components/parameters/PriceType'
+        - $ref: '#/components/parameters/MaxPriceAmount'
+        - $ref: '#/components/parameters/HasPrice'
+        - $ref: '#/components/parameters/OpenNow'
+        - $ref: '#/components/parameters/IncludeUnknownOpeningHours'
+        - $ref: '#/components/parameters/StationStatuses'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: sort
+          in: query
+          description: Biểu thức sắp xếp kết quả. Sắp xếp theo `maxPowerKw` đặt giá trị `null` ở cuối (`NULLS LAST`) và luôn dùng `id` làm khóa phụ ổn định.
+          schema:
+            type: string
+            default: 'name,asc'
+            enum: ['name,asc', 'name,desc', 'maxPowerKw,desc', 'maxPowerKw,asc', 'updatedAt,desc', 'updatedAt,asc']
+      responses:
+        '200':
+          description: Các trạm phù hợp với điều kiện tìm kiếm.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationSearchResponse'
+              examples:
+                firstPage:
+                  $ref: '#/components/examples/StationSearchExample'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /stations/map-pins:
+    get:
+      tags: [Stations]
+      summary: Lấy danh sách marker gọn nhẹ cho bản đồ
+      description: |
+        Trả về projection gọn nhẹ các trạm đã có tọa độ để hiển thị marker và gom cụm
+        (clustering) trên bản đồ Leaflet/MapLibre. Dùng cùng quy tắc lọc và validate với
+        `GET /stations`, nhưng lược bỏ các thông tin chi tiết nặng (địa chỉ, nhà vận hành,
+        danh sách đầu nối, giá tham khảo) để tối ưu băng thông và thời gian truy vấn.
+      operationId: getStationMapPins
+      parameters:
+        - $ref: '#/components/parameters/SearchQuery'
+        - $ref: '#/components/parameters/BoundingBox'
+        - $ref: '#/components/parameters/AdministrativeAreaIds'
+        - $ref: '#/components/parameters/OperatorIds'
+        - $ref: '#/components/parameters/ServiceTypes'
+        - $ref: '#/components/parameters/ConnectorTypeCodes'
+        - $ref: '#/components/parameters/CurrentTypes'
+        - $ref: '#/components/parameters/MinPowerKw'
+        - $ref: '#/components/parameters/MaxPowerKw'
+        - $ref: '#/components/parameters/PriceType'
+        - $ref: '#/components/parameters/MaxPriceAmount'
+        - $ref: '#/components/parameters/HasPrice'
+        - $ref: '#/components/parameters/OpenNow'
+        - $ref: '#/components/parameters/IncludeUnknownOpeningHours'
+        - $ref: '#/components/parameters/StationStatuses'
+        - name: limit
+          in: query
+          description: Số marker tối đa trả về trong một request bản đồ.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2000
+            default: 2000
+      responses:
+        '200':
+          description: Danh sách marker trạm phù hợp để hiển thị trên bản đồ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationMapPinResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /stations/nearby:
+    get:
+      tags: [Stations]
+      summary: Tìm trạm gần một tọa độ
+      description: |
+        Tìm các trạm trong bán kính và sắp xếp theo khoảng cách đường thẳng do PostGIS
+        tính từ tọa độ WGS84 được cung cấp. Đây không phải khoảng cách di chuyển trên
+        mạng đường; Routing Service sẽ tính khoảng cách lộ trình riêng.
+      operationId: findNearbyStations
+      parameters:
+        - $ref: '#/components/parameters/Latitude'
+        - $ref: '#/components/parameters/Longitude'
+        - name: radiusMeters
+          in: query
+          description: Bán kính tìm kiếm, tính bằng mét.
+          schema:
+            type: integer
+            minimum: 100
+            maximum: 100000
+            default: 5000
+        - $ref: '#/components/parameters/AdministrativeAreaIds'
+        - $ref: '#/components/parameters/OperatorIds'
+        - $ref: '#/components/parameters/ServiceTypes'
+        - $ref: '#/components/parameters/ConnectorTypeCodes'
+        - $ref: '#/components/parameters/CurrentTypes'
+        - $ref: '#/components/parameters/MinPowerKw'
+        - $ref: '#/components/parameters/MaxPowerKw'
+        - $ref: '#/components/parameters/PriceType'
+        - $ref: '#/components/parameters/MaxPriceAmount'
+        - $ref: '#/components/parameters/HasPrice'
+        - $ref: '#/components/parameters/OpenNow'
+        - $ref: '#/components/parameters/IncludeUnknownOpeningHours'
+        - $ref: '#/components/parameters/StationStatuses'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Danh sách trạm được sắp xếp theo khoảng cách tăng dần.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearbyStationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /stations/{stationId}:
+    get:
+      tags: [Stations]
+      summary: Lấy thông tin chi tiết trạm
+      description: |
+        Trả về thông tin trạm, nhà vận hành, dịch vụ, khả năng sạc hoặc đổi pin,
+        giá tham khảo, thông tin liên hệ và giờ hoạt động.
+      operationId: getStation
+      parameters:
+        - $ref: '#/components/parameters/StationId'
+      responses:
+        '200':
+          description: Thông tin chi tiết của trạm.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/StationNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /stations/{stationId}/availability:
+    get:
+      tags: [Stations]
+      summary: Lấy trạng thái khả dụng mới nhất của trạm
+      description: |
+        Trả về số cổng sạc khả dụng và số pin sẵn sàng được quan sát gần nhất.
+        `UNKNOWN` cho biết nguồn không cung cấp availability hoặc quan sát gần nhất
+        đã cũ hơn ngưỡng của service. Endpoint này chỉ báo cáo trạng thái quan sát;
+        nó không giữ chỗ, đặt trước hoặc bảo đảm tài nguyên còn khả dụng.
+      operationId: getStationAvailability
+      parameters:
+        - $ref: '#/components/parameters/StationId'
+      responses:
+        '200':
+          description: Trạng thái khả dụng được ghi nhận gần nhất.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationAvailability'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/StationNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /operators:
+    get:
+      tags: [Reference Data]
+      summary: Lấy danh sách nhà vận hành
+      operationId: listOperators
+      parameters:
+        - name: q
+          in: query
+          description: Tiền tố tên nhà vận hành; không phân biệt chữ hoa và chữ thường.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        '200':
+          description: Danh sách nhà vận hành được sắp xếp theo tên.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Operator'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /connector-types:
+    get:
+      tags: [Reference Data]
+      summary: Lấy danh sách loại đầu nối
+      operationId: listConnectorTypes
+      responses:
+        '200':
+          description: Danh sách loại đầu nối được sắp xếp theo tên hiển thị.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConnectorType'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /administrative-areas:
+    get:
+      tags: [Reference Data]
+      summary: Lấy danh sách khu vực hành chính
+      operationId: listAdministrativeAreas
+      parameters:
+        - name: cityName
+          in: query
+          description: Tên thành phố cần đối sánh chính xác.
+          schema:
+            type: string
+            maxLength: 100
+            example: Hà Nội
+        - name: activeOnly
+          in: query
+          description: Chỉ trả về các khu vực đang hoạt động.
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Danh sách khu vực được sắp xếp theo thành phố và tên khu vực.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdministrativeArea'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /statistics/stations:
+    get:
+      tags: [Statistics]
+      summary: Lấy thống kê trạm theo nhóm
+      description: |
+        Trả về số lượng trạm và dịch vụ được nhóm theo một chiều thống kê. Endpoint dùng
+        cùng bộ lọc nghiệp vụ với chức năng tìm trạm để dashboard có thể so sánh các tập con.
+      operationId: getStationStatistics
+      parameters:
+        - name: groupBy
+          in: query
+          required: true
+          description: Chiều dữ liệu dùng để tổng hợp.
+          schema:
+            $ref: '#/components/schemas/StationStatisticDimension'
+        - $ref: '#/components/parameters/BoundingBox'
+        - $ref: '#/components/parameters/AdministrativeAreaIds'
+        - $ref: '#/components/parameters/OperatorIds'
+        - $ref: '#/components/parameters/ServiceTypes'
+        - $ref: '#/components/parameters/ConnectorTypeCodes'
+        - $ref: '#/components/parameters/CurrentTypes'
+        - $ref: '#/components/parameters/MinPowerKw'
+        - $ref: '#/components/parameters/MaxPowerKw'
+        - $ref: '#/components/parameters/StationStatuses'
+      responses:
+        '200':
+          description: Kết quả thống kê theo nhóm.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationStatisticsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /statistics/station-density:
+    get:
+      tags: [Statistics]
+      summary: Lấy các ô mật độ trạm
+      description: |
+        Tổng hợp trạm thành các ô bản đồ để hiển thị heatmap. Response không chứa
+        thông tin chi tiết từng trạm. Client nên gửi `bbox` của vùng bản đồ đang hiển thị.
+      operationId: getStationDensity
+      parameters:
+        - $ref: '#/components/parameters/RequiredBoundingBox'
+        - name: cellSizeMeters
+          in: query
+          description: Kích thước gần đúng của mỗi ô heatmap, tính bằng mét.
+          schema:
+            type: integer
+            minimum: 250
+            maximum: 10000
+            default: 1000
+        - $ref: '#/components/parameters/AdministrativeAreaIds'
+        - $ref: '#/components/parameters/OperatorIds'
+        - $ref: '#/components/parameters/ServiceTypes'
+        - $ref: '#/components/parameters/ConnectorTypeCodes'
+        - $ref: '#/components/parameters/CurrentTypes'
+        - $ref: '#/components/parameters/MinPowerKw'
+        - $ref: '#/components/parameters/MaxPowerKw'
+        - $ref: '#/components/parameters/StationStatuses'
+      responses:
+        '200':
+          description: Danh sách ô mật độ trạm.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationDensityResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+x-grpc:
+  enabled: false
+  reason: MVP chưa cung cấp giao diện gRPC.
+
+x-async-events:
+  enabled: false
+  reason: MVP chưa dùng message broker hoặc phát integration event.
+
+components:
+  parameters:
+    StationId:
+      name: stationId
+      in: path
+      required: true
+      description: Định danh của trạm.
+      schema:
+        type: string
+        format: uuid
+
+    SearchQuery:
+      name: q
+      in: query
+      description: Văn bản đối sánh với tên và địa chỉ trạm sau khi chuẩn hóa.
+      schema:
+        type: string
+        minLength: 2
+        maxLength: 200
+        example: Vincom Long Biên
+
+    Latitude:
+      name: latitude
+      in: query
+      required: true
+      description: Vĩ độ theo hệ tọa độ WGS84.
+      schema:
+        type: number
+        format: double
+        minimum: -90
+        maximum: 90
+        example: 21.028511
+
+    Longitude:
+      name: longitude
+      in: query
+      required: true
+      description: Kinh độ theo hệ tọa độ WGS84.
+      schema:
+        type: number
+        format: double
+        minimum: -180
+        maximum: 180
+        example: 105.804817
+
+    BoundingBox:
+      name: bbox
+      in: query
+      description: Vùng giới hạn WGS84 theo dạng `minLongitude,minLatitude,maxLongitude,maxLatitude`.
+      schema:
+        type: string
+        pattern: '^-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?$'
+        example: '105.70,20.90,106.00,21.20'
+
+    RequiredBoundingBox:
+      name: bbox
+      in: query
+      required: true
+      description: Vùng giới hạn WGS84 theo dạng `minLongitude,minLatitude,maxLongitude,maxLatitude`.
+      schema:
+        type: string
+        pattern: '^-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?$'
+        example: '105.70,20.90,106.00,21.20'
+
+    AdministrativeAreaIds:
+      name: administrativeAreaIds
+      in: query
+      description: Danh sách định danh khu vực hành chính, phân tách bằng dấu phẩy.
+      style: form
+      explode: false
+      schema:
+        type: array
+        maxItems: 50
+        items:
+          type: integer
+          format: int32
+          minimum: 1
+
+    OperatorIds:
+      name: operatorIds
+      in: query
+      description: Danh sách UUID của nhà vận hành, phân tách bằng dấu phẩy.
+      style: form
+      explode: false
+      schema:
+        type: array
+        maxItems: 50
+        items:
+          type: string
+          format: uuid
+
+    ServiceTypes:
+      name: serviceTypes
+      in: query
+      description: Danh sách loại dịch vụ hạ tầng, phân tách bằng dấu phẩy.
+      style: form
+      explode: false
+      schema:
+        type: array
+        uniqueItems: true
+        items:
+          $ref: '#/components/schemas/ServiceType'
+
+    ConnectorTypeCodes:
+      name: connectorTypeCodes
+      in: query
+      description: Danh sách mã đầu nối từ `GET /connector-types`, phân tách bằng dấu phẩy.
+      style: form
+      explode: false
+      schema:
+        type: array
+        maxItems: 30
+        uniqueItems: true
+        items:
+          type: string
+          maxLength: 50
+        example: [CCS2, TYPE_2]
+
+    CurrentTypes:
+      name: currentTypes
+      in: query
+      description: Danh sách loại dòng điện, phân tách bằng dấu phẩy.
+      style: form
+      explode: false
+      schema:
+        type: array
+        uniqueItems: true
+        items:
+          $ref: '#/components/schemas/CurrentType'
+
+    MinPowerKw:
+      name: minPowerKw
+      in: query
+      description: Công suất sạc tối thiểu, tính bằng kW.
+      schema:
+        type: number
+        format: double
+        minimum: 0
+        exclusiveMinimum: true
+        example: 30
+
+    MaxPowerKw:
+      name: maxPowerKw
+      in: query
+      description: Công suất sạc tối đa, tính bằng kW.
+      schema:
+        type: number
+        format: double
+        minimum: 0
+        exclusiveMinimum: true
+        example: 180
+
+    PriceType:
+      name: priceType
+      in: query
+      description: Loại đơn vị giá áp dụng cho `maxPriceAmount`.
+      schema:
+        $ref: '#/components/schemas/PriceType'
+
+    MaxPriceAmount:
+      name: maxPriceAmount
+      in: query
+      description: Giá tham khảo tối đa bằng VND; bắt buộc gửi kèm `priceType` (nếu thiếu sẽ trả `400 INVALID_REQUEST`).
+      schema:
+        type: number
+        format: double
+        minimum: 0
+        example: 5000
+
+    HasPrice:
+      name: hasPrice
+      in: query
+      description: Lọc theo sự tồn tại của ít nhất một mức giá tham khảo.
+      schema:
+        type: boolean
+
+    OpenNow:
+      name: openNow
+      in: query
+      description: Lọc theo lịch hoạt động của trạm tại thời điểm request, dùng múi giờ của trạm.
+      schema:
+        type: boolean
+
+    IncludeUnknownOpeningHours:
+      name: includeUnknownOpeningHours
+      in: query
+      description: Khi `openNow=true`, cho phép trả về trạm chưa có dữ liệu giờ hoạt động.
+      schema:
+        type: boolean
+        default: false
+
+    StationStatuses:
+      name: statuses
+      in: query
+      description: Danh sách trạng thái trạm, phân tách bằng dấu phẩy. Tìm kiếm công khai mặc định dùng `ACTIVE`.
+      style: form
+      explode: false
+      schema:
+        type: array
+        uniqueItems: true
+        default: [ACTIVE]
+        items:
+          $ref: '#/components/schemas/StationStatus'
+
+    Page:
+      name: page
+      in: query
+      description: Chỉ số trang bắt đầu từ 0.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+
+    Size:
+      name: size
+      in: query
+      description: Số phần tử mỗi trang cho API danh sách (`1..100`). Client bản đồ cần tải nhiều marker nên gọi `GET /stations/map-pins`.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  responses:
+    BadRequest:
+      description: Path parameter hoặc query parameter không hợp lệ.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://evroute.vn/problems/invalid-request
+            title: Request không hợp lệ
+            status: 400
+            detail: minPowerKw phải nhỏ hơn hoặc bằng maxPowerKw.
+            instance: /api/v1/stations
+            code: INVALID_REQUEST
+            traceId: 8dd2460e6ec14b33
+            errors:
+              - field: minPowerKw
+                message: phải nhỏ hơn hoặc bằng maxPowerKw
+
+    StationNotFound:
+      description: Trạm không tồn tại hoặc caller không được phép xem trạm.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://evroute.vn/problems/station-not-found
+            title: Không tìm thấy trạm
+            status: 404
+            detail: Không tìm thấy trạm tương ứng với định danh được cung cấp.
+            instance: /api/v1/stations/9cd54d5c-8998-4d8c-a564-37d73a65b971
+            code: STATION_NOT_FOUND
+            traceId: 4e3789347ef24c18
+
+    InternalServerError:
+      description: Server gặp lỗi ngoài dự kiến.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    ServiceUnavailable:
+      description: Service tạm thời không thể xử lý request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, service, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        service:
+          type: string
+          example: charging-infrastructure-service
+        timestamp:
+          type: string
+          format: date-time
+
+    StationStatus:
+      type: string
+      enum: [ACTIVE, TEMPORARILY_CLOSED, MAINTENANCE, INACTIVE, UNKNOWN]
+
+    ServiceStatus:
+      type: string
+      enum: [OPERATIONAL, DEGRADED, MAINTENANCE, OUT_OF_SERVICE, UNKNOWN]
+
+    ServiceType:
+      type: string
+      enum: [CAR_CHARGING, MOTORBIKE_CHARGING, BATTERY_SWAP]
+
+    CurrentType:
+      type: string
+      enum: [AC, DC, UNKNOWN]
+
+    PriceType:
+      type: string
+      enum: [PER_KWH, PER_MINUTE, PER_SESSION, PER_SWAP, IDLE_FEE]
+
+    OpeningPeriodType:
+      type: string
+      enum: [TIME_RANGE, OPEN_24_HOURS, CLOSED]
+
+    DayOfWeek:
+      type: string
+      enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+
+    OpeningStatus:
+      type: string
+      description: "`UNKNOWN` cho biết trạm chưa có dữ liệu lịch hoạt động hợp lệ."
+      enum: [OPEN, CLOSED, UNKNOWN]
+
+    AvailabilityState:
+      type: string
+      description: Quan sát còn mới có thể là `AVAILABLE` hoặc `FULL`; dữ liệu thiếu hoặc đã cũ là `UNKNOWN`.
+      enum: [AVAILABLE, FULL, UNAVAILABLE, UNKNOWN]
+
+    AvailabilityFreshness:
+      type: string
+      description: Mức độ mới của dữ liệu được tính theo chính sách của service.
+      enum: [FRESH, STALE, UNKNOWN]
+
+    StationStatisticDimension:
+      type: string
+      enum: [ADMINISTRATIVE_AREA, OPERATOR, SERVICE_TYPE, CONNECTOR_TYPE]
+
+    GeoPoint:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          example: 21.028511
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          example: 105.804817
+
+    AdministrativeAreaSummary:
+      type: object
+      required: [id, code, name, cityName]
+      properties:
+        id:
+          type: integer
+          format: int32
+          example: 12
+        code:
+          type: string
+          example: LONG_BIEN
+        name:
+          type: string
+          example: Long Biên
+        cityName:
+          type: string
+          example: Hà Nội
+        areaType:
+          type: string
+          nullable: true
+          example: DISTRICT
+
+    AdministrativeArea:
+      allOf:
+        - $ref: '#/components/schemas/AdministrativeAreaSummary'
+        - type: object
+          required: [active]
+          properties:
+            active:
+              type: boolean
+              example: true
+
+    OperatorSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: VinFast
+
+    Operator:
+      allOf:
+        - $ref: '#/components/schemas/OperatorSummary'
+        - type: object
+          properties:
+            websiteUrl:
+              type: string
+              format: uri
+              nullable: true
+            phoneNumber:
+              type: string
+              nullable: true
+              example: '1900232389'
+
+    ConnectorTypeSummary:
+      type: object
+      required: [code, displayName]
+      properties:
+        code:
+          type: string
+          example: CCS2
+        displayName:
+          type: string
+          example: CCS Combo 2
+
+    ConnectorType:
+      allOf:
+        - $ref: '#/components/schemas/ConnectorTypeSummary'
+        - type: object
+          required: [id]
+          properties:
+            id:
+              type: integer
+              format: int32
+              example: 1
+            description:
+              type: string
+              nullable: true
+
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: number
+          format: double
+          minimum: 0
+          example: 3858
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          example: VND
+
+    PriceSummary:
+      type: object
+      required: [priceType, money]
+      properties:
+        priceType:
+          $ref: '#/components/schemas/PriceType'
+        money:
+          $ref: '#/components/schemas/Money'
+
+    StationSummary:
+      type: object
+      required: [id, name, address, location, timezone, status, serviceTypes, operators, connectorTypes, openingStatus, referencePrices, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Vincom Plaza Long Biên - tầng hầm B1
+        address:
+          type: string
+          example: 7-9 Nguyễn Văn Linh, Long Biên, Hà Nội
+        location:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/GeoPoint'
+          nullable: true
+          description: Tọa độ WGS84 của trạm. Luôn khác `null` đối với trạm `ACTIVE`; có thể `null` với các trạng thái không công khai khác.
+        administrativeArea:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/AdministrativeAreaSummary'
+          nullable: true
+        timezone:
+          type: string
+          example: Asia/Ho_Chi_Minh
+        status:
+          $ref: '#/components/schemas/StationStatus'
+        serviceTypes:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ServiceType'
+        operators:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/OperatorSummary'
+        connectorTypes:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConnectorTypeSummary'
+        maximumPowerKw:
+          type: number
+          format: double
+          nullable: true
+          example: 60
+        openingStatus:
+          $ref: '#/components/schemas/OpeningStatus'
+        referencePrices:
+          type: array
+          description: Các giá tham khảo được phân biệt theo đơn vị; mảng rỗng biểu thị chưa có dữ liệu.
+          items:
+            $ref: '#/components/schemas/PriceSummary'
+        phoneNumber:
+          type: string
+          nullable: true
+        imageUrl:
+          type: string
+          format: uri
+          nullable: true
+        lastVerifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+
+    NearbyStationSummary:
+      allOf:
+        - $ref: '#/components/schemas/StationSummary'
+        - type: object
+          required: [location, distanceMeters]
+          properties:
+            location:
+              $ref: '#/components/schemas/GeoPoint'
+            distanceMeters:
+              type: number
+              format: double
+              minimum: 0
+              description: Khoảng cách đường thẳng do PostGIS tính từ tọa độ được cung cấp.
+              example: 842.6
+
+    StationMapPin:
+      type: object
+      required: [id, name, location, status, serviceTypes, openingStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Vincom Plaza Long Biên - tầng hầm B1
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+        status:
+          $ref: '#/components/schemas/StationStatus'
+        serviceTypes:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ServiceType'
+        maximumPowerKw:
+          type: number
+          format: double
+          nullable: true
+          example: 60
+        openingStatus:
+          $ref: '#/components/schemas/OpeningStatus'
+
+    StationMapPinResponse:
+      type: object
+      required: [items, totalElements, truncated]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StationMapPin'
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Tổng số trạm có tọa độ khớp điều kiện lọc.
+          example: 1460
+        truncated:
+          type: boolean
+          description: Bằng `true` nếu tổng số trạm khớp vượt quá `limit` yêu cầu.
+          example: false
+
+    PageMetadata:
+      type: object
+      required: [page, size, totalElements, totalPages, first, last]
+      properties:
+        page:
+          type: integer
+          minimum: 0
+          example: 0
+        size:
+          type: integer
+          minimum: 1
+          example: 20
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 1460
+        totalPages:
+          type: integer
+          minimum: 0
+          example: 73
+        first:
+          type: boolean
+          example: true
+        last:
+          type: boolean
+          example: false
+
+    StationSearchResponse:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StationSummary'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+
+    NearbyStationResponse:
+      type: object
+      required: [origin, radiusMeters, items, page]
+      properties:
+        origin:
+          $ref: '#/components/schemas/GeoPoint'
+        radiusMeters:
+          type: integer
+          example: 5000
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NearbyStationSummary'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+
+    OpeningPeriod:
+      type: object
+      required: [periodNumber, type]
+      properties:
+        periodNumber:
+          type: integer
+          minimum: 1
+          example: 1
+        type:
+          $ref: '#/components/schemas/OpeningPeriodType'
+        opensAt:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+          nullable: true
+          example: '08:00:00'
+        closesAt:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+          nullable: true
+          example: '22:00:00'
+
+    DailyOpeningHours:
+      type: object
+      required: [dayOfWeek, periods]
+      properties:
+        dayOfWeek:
+          $ref: '#/components/schemas/DayOfWeek'
+        periods:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpeningPeriod'
+
+    ServicePrice:
+      type: object
+      required: [id, priceType, money, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        priceType:
+          $ref: '#/components/schemas/PriceType'
+        money:
+          $ref: '#/components/schemas/Money'
+        startTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+          nullable: true
+        endTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+
+    ChargingCapability:
+      type: object
+      required: [id, currentType, availabilityState, availabilityFreshness, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        connectorType:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/ConnectorTypeSummary'
+          nullable: true
+        currentType:
+          $ref: '#/components/schemas/CurrentType'
+        maxPowerKw:
+          type: number
+          format: double
+          nullable: true
+        totalChargerCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        operationalChargerCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        totalPortCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        operationalPortCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        availablePortCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        availabilityState:
+          $ref: '#/components/schemas/AvailabilityState'
+        availabilityFreshness:
+          $ref: '#/components/schemas/AvailabilityFreshness'
+        availabilityObservedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SwapCapability:
+      type: object
+      required: [id, availabilityState, availabilityFreshness, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        compatibleBatteryType:
+          type: string
+          nullable: true
+        batteryCapacityKwh:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          nullable: true
+        totalCabinetCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        operationalCabinetCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        totalSlotCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        operationalSlotCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        readyBatteryCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        availabilityState:
+          $ref: '#/components/schemas/AvailabilityState'
+        availabilityFreshness:
+          $ref: '#/components/schemas/AvailabilityFreshness'
+        availabilityObservedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    StationService:
+      type: object
+      required: [id, operator, serviceType, status, chargingCapabilities, swapCapabilities, prices, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        operator:
+          $ref: '#/components/schemas/OperatorSummary'
+        serviceType:
+          $ref: '#/components/schemas/ServiceType'
+        status:
+          $ref: '#/components/schemas/ServiceStatus'
+        statusUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        chargingCapabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChargingCapability'
+        swapCapabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/SwapCapability'
+        prices:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServicePrice'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    StationDetail:
+      allOf:
+        - $ref: '#/components/schemas/StationSummary'
+        - type: object
+          required: [openingHoursKnown, openingHours, services, createdAt]
+          properties:
+            openingHoursKnown:
+              type: boolean
+              description: Bằng `false` khi trạm chưa có bản ghi giờ hoạt động.
+            openingHours:
+              type: array
+              items:
+                $ref: '#/components/schemas/DailyOpeningHours'
+            services:
+              type: array
+              items:
+                $ref: '#/components/schemas/StationService'
+            createdAt:
+              type: string
+              format: date-time
+
+    ChargingAvailabilityItem:
+      type: object
+      required: [capabilityId, state, freshness]
+      properties:
+        capabilityId:
+          type: string
+          format: uuid
+        connectorTypeCode:
+          type: string
+          nullable: true
+        maxPowerKw:
+          type: number
+          format: double
+          nullable: true
+        operationalPortCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        availablePortCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        state:
+          $ref: '#/components/schemas/AvailabilityState'
+        freshness:
+          $ref: '#/components/schemas/AvailabilityFreshness'
+        observedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    SwapAvailabilityItem:
+      type: object
+      required: [capabilityId, state, freshness]
+      properties:
+        capabilityId:
+          type: string
+          format: uuid
+        compatibleBatteryType:
+          type: string
+          nullable: true
+        operationalSlotCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        readyBatteryCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        state:
+          $ref: '#/components/schemas/AvailabilityState'
+        freshness:
+          $ref: '#/components/schemas/AvailabilityFreshness'
+        observedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    ServiceAvailability:
+      type: object
+      required: [serviceId, serviceType, serviceStatus, state, charging, batterySwap]
+      properties:
+        serviceId:
+          type: string
+          format: uuid
+        serviceType:
+          $ref: '#/components/schemas/ServiceType'
+        serviceStatus:
+          $ref: '#/components/schemas/ServiceStatus'
+        state:
+          $ref: '#/components/schemas/AvailabilityState'
+        charging:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChargingAvailabilityItem'
+        batterySwap:
+          type: array
+          items:
+            $ref: '#/components/schemas/SwapAvailabilityItem'
+
+    StationAvailability:
+      type: object
+      required: [stationId, stationStatus, state, services, generatedAt]
+      properties:
+        stationId:
+          type: string
+          format: uuid
+        stationStatus:
+          $ref: '#/components/schemas/StationStatus'
+        state:
+          $ref: '#/components/schemas/AvailabilityState'
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServiceAvailability'
+        generatedAt:
+          type: string
+          format: date-time
+
+    StationStatisticBucket:
+      type: object
+      required: [key, label, stationCount, serviceCount]
+      properties:
+        key:
+          type: string
+          description: ID khu vực, UUID nhà vận hành, loại dịch vụ hoặc mã đầu nối ổn định.
+        label:
+          type: string
+        stationCount:
+          type: integer
+          format: int64
+          minimum: 0
+        serviceCount:
+          type: integer
+          format: int64
+          minimum: 0
+
+    StationStatisticsResponse:
+      type: object
+      required: [groupBy, stationCount, serviceCount, buckets, generatedAt]
+      properties:
+        groupBy:
+          $ref: '#/components/schemas/StationStatisticDimension'
+        stationCount:
+          type: integer
+          format: int64
+          minimum: 0
+        serviceCount:
+          type: integer
+          format: int64
+          minimum: 0
+        buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/StationStatisticBucket'
+        generatedAt:
+          type: string
+          format: date-time
+
+    StationDensityCell:
+      type: object
+      required: [cellId, center, stationCount]
+      properties:
+        cellId:
+          type: string
+          description: Định danh nội bộ ổn định theo kích thước lưới và vị trí ô được yêu cầu.
+        center:
+          $ref: '#/components/schemas/GeoPoint'
+        stationCount:
+          type: integer
+          format: int64
+          minimum: 1
+
+    StationDensityResponse:
+      type: object
+      required: [bbox, cellSizeMeters, maximumStationCount, cells, generatedAt]
+      properties:
+        bbox:
+          type: string
+          example: '105.70,20.90,106.00,21.20'
+        cellSizeMeters:
+          type: integer
+          example: 1000
+        maximumStationCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Số trạm lớn nhất trong một ô được trả về; bằng 0 khi không có dữ liệu.
+        cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/StationDensityCell'
+        generatedAt:
+          type: string
+          format: date-time
+
+    ErrorCode:
+      type: string
+      description: Mã lỗi EVRoute ổn định cho Charging Infrastructure service.
+      enum:
+        - INVALID_REQUEST
+        - STATION_NOT_FOUND
+        - INTERNAL_ERROR
+        - SERVICE_UNAVAILABLE
+
+    ValidationError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+
+    ProblemDetails:
+      type: object
+      description: Response lỗi dựa trên chuẩn RFC 9457 Problem Details for HTTP APIs.
+      required: [type, title, status, detail, code, traceId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          nullable: true
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        traceId:
+          type: string
+          description: Định danh request dùng để tra cứu log và hỗ trợ xử lý lỗi.
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
+
+  examples:
+    StationSearchExample:
+      summary: Trang đầu tiên của danh sách trạm đang hoạt động
+      value:
+        items:
+          - id: 9cd54d5c-8998-4d8c-a564-37d73a65b971
+            name: Vincom Plaza Long Biên - tầng hầm B1
+            address: 7-9 Nguyễn Văn Linh, Long Biên, Hà Nội
+            location:
+              latitude: 21.050246
+              longitude: 105.893321
+            administrativeArea:
+              id: 12
+              code: LONG_BIEN
+              name: Long Biên
+              cityName: Hà Nội
+              areaType: DISTRICT
+            timezone: Asia/Ho_Chi_Minh
+            status: ACTIVE
+            serviceTypes: [CAR_CHARGING]
+            operators:
+              - id: ec6a61f3-4924-4a3d-9230-e4ea6415d979
+                name: VinFast
+            connectorTypes:
+              - code: CCS2
+                displayName: CCS Combo 2
+            maximumPowerKw: 60
+            openingStatus: UNKNOWN
+            referencePrices:
+              - priceType: PER_KWH
+                money:
+                  amount: 3858
+                  currency: VND
+            phoneNumber: null
+            imageUrl: null
+            lastVerifiedAt: null
+            updatedAt: '2026-12-01T03:20:00Z'
+        page:
+          page: 0
+          size: 20
+          totalElements: 1460
+          totalPages: 73
+          first: true
+          last: false

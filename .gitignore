@@ -110,3 +110,17 @@ coverage/
 .pytest_cache/
 htmlcov/
 test-results/
+
+# ==============================
+# AI, Agents, Rules & Plans (Local Only)
+# ==============================
+AGENTS.md
+GEMINI.md
+CLAUDE.md
+.agents/
+.agent/
+.ai/
+.cursor/
+.cursorrules
+rules/
+plans/
