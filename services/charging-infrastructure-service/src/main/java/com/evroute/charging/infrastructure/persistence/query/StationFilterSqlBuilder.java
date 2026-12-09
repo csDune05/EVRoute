@@ -105,6 +105,47 @@ public class StationFilterSqlBuilder {
         return new SqlFilterFragment(where.toString(), params);
     }
 
+    public String buildServiceScopeClause(StationFilterCriteria criteria) {
+        if (!criteria.hasServiceOrCapabilityOrPriceFilter()) {
+            return "";
+        }
+        StringBuilder clause = new StringBuilder();
+        if (!criteria.operatorIds().isEmpty()) {
+            clause.append(" AND ss.operator_id IN (:operatorIds)");
+        }
+        if (!criteria.serviceTypes().isEmpty()) {
+            clause.append(" AND ss.service_type::text IN (:serviceTypes)");
+        }
+        if (criteria.hasChargingCapabilityFilter()) {
+            clause.append(" AND EXISTS (SELECT 1 FROM charging_capabilities cc")
+                    .append(" LEFT JOIN connector_types ct ON ct.id = cc.connector_type_id")
+                    .append(" WHERE cc.station_service_id = ss.id")
+                    .append(buildCapabilityScopeClause(criteria))
+                    .append(")");
+        }
+        return clause.toString();
+    }
+
+    public String buildCapabilityScopeClause(StationFilterCriteria criteria) {
+        if (!criteria.hasChargingCapabilityFilter()) {
+            return "";
+        }
+        StringBuilder clause = new StringBuilder();
+        if (!criteria.connectorTypeCodes().isEmpty()) {
+            clause.append(" AND UPPER(ct.code) IN (:connectorTypeCodes)");
+        }
+        if (!criteria.currentTypes().isEmpty()) {
+            clause.append(" AND cc.current_type::text IN (:currentTypes)");
+        }
+        if (criteria.minPowerKw() != null) {
+            clause.append(" AND cc.max_power_kw >= :minPowerKw");
+        }
+        if (criteria.maxPowerKw() != null) {
+            clause.append(" AND cc.max_power_kw <= :maxPowerKw");
+        }
+        return clause.toString();
+    }
+
     private static void appendBoundingBox(
             StringBuilder where,
             MapSqlParameterSource params,

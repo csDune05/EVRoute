@@ -1,7 +1,9 @@
 package com.evroute.charging.presentation.rest.mapper;
 
 import com.evroute.charging.application.dto.FindNearbyStationsQuery;
+import com.evroute.charging.application.dto.GetStationDensityQuery;
 import com.evroute.charging.application.dto.GetStationMapPinsQuery;
+import com.evroute.charging.application.dto.GetStationStatisticsQuery;
 import com.evroute.charging.application.dto.SearchStationsQuery;
 import com.evroute.charging.common.constants.ChargingQueryLimits;
 import com.evroute.charging.common.constants.GeoConstants;
@@ -12,6 +14,7 @@ import com.evroute.charging.common.model.GeoPoint;
 import com.evroute.charging.domain.enums.ChargingCurrentType;
 import com.evroute.charging.domain.enums.ServicePriceType;
 import com.evroute.charging.domain.enums.StationServiceType;
+import com.evroute.charging.domain.enums.StationStatisticDimension;
 import com.evroute.charging.domain.enums.StationStatus;
 import com.evroute.charging.domain.model.valueobject.StationFilterCriteria;
 import com.evroute.charging.domain.model.valueobject.StationSort;
@@ -99,6 +102,43 @@ public class StationFilterParamParser {
 
         throwIfInvalid(violations);
         return new FindNearbyStationsQuery(origin, radiusMeters, criteria, page, size);
+    }
+
+    public GetStationStatisticsQuery parseStatisticsQuery(
+            String groupByRaw,
+            RawStationFilterParams raw
+    ) {
+        List<FieldViolation> violations = new ArrayList<>();
+        StationStatisticDimension groupBy = parseRequiredEnum(
+                groupByRaw, StationStatisticDimension.class, "groupBy", violations
+        );
+        StationFilterCriteria criteria = parseCriteria(raw, false, violations);
+        throwIfInvalid(violations);
+        return new GetStationStatisticsQuery(groupBy, criteria);
+    }
+
+    public GetStationDensityQuery parseDensityQuery(
+            String cellSizeMetersRaw,
+            RawStationFilterParams raw
+    ) {
+        List<FieldViolation> violations = new ArrayList<>();
+        int cellSizeMeters = parseIntOrDefault(
+                cellSizeMetersRaw,
+                ChargingQueryLimits.DEFAULT_CELL_SIZE_METERS,
+                "cellSizeMeters",
+                violations
+        );
+        if (cellSizeMeters < ChargingQueryLimits.MIN_CELL_SIZE_METERS
+                || cellSizeMeters > ChargingQueryLimits.MAX_CELL_SIZE_METERS) {
+            violations.add(new FieldViolation(
+                    "cellSizeMeters",
+                    "phải nằm trong khoảng [" + ChargingQueryLimits.MIN_CELL_SIZE_METERS
+                            + ", " + ChargingQueryLimits.MAX_CELL_SIZE_METERS + "]"
+            ));
+        }
+        StationFilterCriteria criteria = parseCriteria(raw, true, violations);
+        throwIfInvalid(violations);
+        return new GetStationDensityQuery(criteria.boundingBox(), cellSizeMeters, criteria);
     }
 
     public StationFilterCriteria parseFilterCriteria(
@@ -307,6 +347,24 @@ public class StationFilterParamParser {
             }
         }
         return Set.copyOf(result);
+    }
+
+    private static <E extends Enum<E>> E parseRequiredEnum(
+            String raw,
+            Class<E> enumClass,
+            String field,
+            List<FieldViolation> violations
+    ) {
+        if (raw == null || raw.isBlank()) {
+            violations.add(new FieldViolation(field, "tham số bắt buộc không được để trống"));
+            return null;
+        }
+        try {
+            return Enum.valueOf(enumClass, raw.trim());
+        } catch (IllegalArgumentException ex) {
+            violations.add(new FieldViolation(field, "giá trị không hợp lệ: " + raw.trim()));
+            return null;
+        }
     }
 
     private static <E extends Enum<E>> E parseOptionalEnum(
