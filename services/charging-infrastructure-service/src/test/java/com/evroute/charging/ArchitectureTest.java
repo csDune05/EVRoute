@@ -54,8 +54,7 @@ class ArchitectureTest {
                     "..infrastructure..",
                     "..presentation..",
                     "jakarta.servlet.."
-            )
-            .allowEmptyShould(true);
+            );
 
     @ArchTest
     static final ArchRule presentationMustNotAccessInfrastructureDirectly = noClasses()
@@ -67,12 +66,10 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule restControllersMustResideInPresentationRest = classes()
             .that().areAnnotatedWith(RestController.class)
-            .should().resideInAPackage("..presentation.rest..")
-            .allowEmptyShould(true);
+            .should().resideInAPackage("..presentation.rest..");
 
     @ArchTest
     static final ArchRule jpaEntitiesMustResideInInfrastructurePersistenceEntity = classes()
             .that().areAnnotatedWith(Entity.class)
-            .should().resideInAPackage("..infrastructure.persistence.entity..")
-            .allowEmptyShould(true);
+            .should().resideInAPackage("..infrastructure.persistence.entity..");
 }
