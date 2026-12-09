@@ -1,5 +1,6 @@
 server:
   port: ${SERVER_PORT:5001}
+  forward-headers-strategy: framework
 
 spring:
   application:
@@ -47,3 +48,16 @@ logging:
     level: "%5p [traceId=%X{traceId:-}]"
   level:
     com.evroute.charging: ${LOG_LEVEL:INFO}
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+    try-it-out-enabled: true
+    display-request-duration: true
+  paths-to-match: /api/**

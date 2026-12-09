@@ -28,6 +28,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -37,9 +39,13 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Tag("integration")
 @SpringBootTest
+@AutoConfigureMockMvc
 class StationSpatialQueryIntegrationTest {
 
     // Tuesday 2026-12-08 10:00:00+07:00
@@ -63,6 +69,39 @@ class StationSpatialQueryIntegrationTest {
 
     @Autowired
     private StationStatisticsPort stationStatisticsPort;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    void swaggerUiAndOpenApiDocs_shouldExposeAllPublicEndpointsAndRespectGatewayPrefix() throws Exception {
+        mockMvc.perform(get("/swagger-ui/index.html"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/v3/api-docs/swagger-config")
+                        .header("X-Forwarded-Host", "localhost:8080")
+                        .header("X-Forwarded-Proto", "http")
+                        .header("X-Forwarded-Prefix", "/charging-infrastructure"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value("/charging-infrastructure/v3/api-docs"));
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("EVRoute Charging Infrastructure API"))
+                .andExpect(jsonPath("$.servers[0].url").value("/charging-infrastructure"))
+                .andExpect(jsonPath("$.servers[1].url").value("/"))
+                .andExpect(jsonPath("$.paths['/api/v1/health']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/stations']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/stations/map-pins']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/stations/nearby']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/stations/{stationId}']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/stations/{stationId}/availability']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/operators']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/connector-types']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/administrative-areas']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/statistics/stations']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/statistics/station-density']").exists());
+    }
 
     @Test
     void healthAndReferenceData_shouldReadRealHanoiCatalog() {
