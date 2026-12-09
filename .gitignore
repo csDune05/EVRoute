@@ -90,6 +90,8 @@ composer.lock
 dist/
 build/
 out/
+!**/src/main/java/**/out/
+!**/src/test/java/**/out/
 *.log
 coverage/
 .nyc_output/
