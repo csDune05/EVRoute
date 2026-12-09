@@ -39,6 +39,7 @@ class GatewaySmokeAndRoutingTest {
     private static int unreachablePort;
     private static final AtomicReference<String> LAST_UPSTREAM_PATH = new AtomicReference<>();
     private static final AtomicReference<String> LAST_UPSTREAM_TRACE_ID = new AtomicReference<>();
+    private static final AtomicReference<String> LAST_FORWARDED_PREFIX = new AtomicReference<>();
 
     @Autowired
     private MockMvc mockMvc;
@@ -52,6 +53,16 @@ class GatewaySmokeAndRoutingTest {
             byte[] payload = "[{\"name\":\"VinFast\"}]".getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
             exchange.getResponseHeaders().add(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000");
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(payload);
+            }
+        });
+        stubChargingServer.createContext("/v3/api-docs", exchange -> {
+            LAST_UPSTREAM_PATH.set(exchange.getRequestURI().getPath());
+            LAST_FORWARDED_PREFIX.set(exchange.getRequestHeaders().getFirst("X-Forwarded-Prefix"));
+            byte[] payload = "{\"openapi\":\"3.0.1\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
             exchange.sendResponseHeaders(200, payload.length);
             try (OutputStream os = exchange.getResponseBody()) {
                 os.write(payload);
@@ -144,6 +155,19 @@ class GatewaySmokeAndRoutingTest {
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, TraceConstants.TRACE_ID_HEADER))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000"));
+    }
+
+    @Test
+    void chargingSwaggerDocsRoute_shouldStripPrefixAndForwardPrefixHeader() throws Exception {
+        LAST_UPSTREAM_PATH.set(null);
+        LAST_FORWARDED_PREFIX.set(null);
+
+        mockMvc.perform(get("/charging-infrastructure/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openapi").value("3.0.1"));
+
+        assertThat(LAST_UPSTREAM_PATH.get()).isEqualTo("/v3/api-docs");
+        assertThat(LAST_FORWARDED_PREFIX.get()).isEqualTo("/charging-infrastructure");
     }
 
     @Test

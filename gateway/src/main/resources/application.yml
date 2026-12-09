@@ -17,6 +17,10 @@ spring:
     gateway:
       server:
         webmvc:
+          trusted-proxies: ".*"
+          x-forwarded-request-headers-filter:
+            enabled: true
+            prefix-enabled: true
           routes:
             - id: charging-infrastructure-api
               uri: ${CHARGING_SERVICE_URL:http://localhost:5001}
@@ -29,6 +33,12 @@ spring:
                 - RemoveResponseHeader=Access-Control-Allow-Methods
                 - RemoveResponseHeader=Access-Control-Allow-Headers
                 - RemoveResponseHeader=Access-Control-Expose-Headers
+            - id: charging-infrastructure-docs
+              uri: ${CHARGING_SERVICE_URL:http://localhost:5001}
+              predicates:
+                - Path=/charging-infrastructure/swagger-ui.html,/charging-infrastructure/swagger-ui/**,/charging-infrastructure/v3/api-docs,/charging-infrastructure/v3/api-docs/**
+              filters:
+                - StripPrefix=1
             - id: routing-api
               uri: ${ROUTING_SERVICE_URL:http://localhost:5002}
               predicates:
@@ -40,6 +50,12 @@ spring:
                 - RemoveResponseHeader=Access-Control-Allow-Methods
                 - RemoveResponseHeader=Access-Control-Allow-Headers
                 - RemoveResponseHeader=Access-Control-Expose-Headers
+            - id: routing-docs
+              uri: ${ROUTING_SERVICE_URL:http://localhost:5002}
+              predicates:
+                - Path=/routing/swagger-ui.html,/routing/swagger-ui/**,/routing/v3/api-docs,/routing/v3/api-docs/**
+              filters:
+                - StripPrefix=1
 
 evroute:
   gateway:
