@@ -1,5 +1,6 @@
 package com.evroute.charging.infrastructure.persistence.query;
 
+import com.evroute.charging.common.constants.GeoConstants;
 import com.evroute.charging.common.model.GeoPoint;
 import com.evroute.charging.domain.enums.SortDirection;
 import com.evroute.charging.domain.enums.StationServiceType;
@@ -60,20 +61,20 @@ public class StationSpatialQuery {
     private static final String NEARBY_PREDICATE = """
              AND ST_DWithin(
                 s.geom::geography,
-                ST_SetSRID(ST_MakePoint(:originLon, :originLat), 4326)::geography,
+                ST_SetSRID(ST_MakePoint(:originLon, :originLat), %d)::geography,
                 :radiusMeters
             )
-            """;
+            """.formatted(GeoConstants.SRID_WGS84);
 
     private static final String DISTANCE_EXPRESSION = """
             ROUND(
                 ST_Distance(
                     s.geom::geography,
-                    ST_SetSRID(ST_MakePoint(:originLon, :originLat), 4326)::geography
+                    ST_SetSRID(ST_MakePoint(:originLon, :originLat), %d)::geography
                 )::numeric,
                 1
             )::double precision AS distance_meters
-            """;
+            """.formatted(GeoConstants.SRID_WGS84);
 
     private static final RowMapper<StationCoreRow> STATION_CORE_MAPPER =
             (rs, rowNum) -> StationQueryRows.mapStationCoreRow(rs, false);

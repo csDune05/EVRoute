@@ -38,17 +38,7 @@ public class StationFilterParamParser {
         StationSort sort = parseSort(sortRaw, violations);
         int page = parseIntOrDefault(pageRaw, ChargingQueryLimits.DEFAULT_PAGE, "page", violations);
         int size = parseIntOrDefault(sizeRaw, ChargingQueryLimits.DEFAULT_PAGE_SIZE, "size", violations);
-
-        if (page < 0) {
-            violations.add(new FieldViolation("page", "phải lớn hơn hoặc bằng 0"));
-        }
-        if (size < ChargingQueryLimits.MIN_PAGE_SIZE || size > ChargingQueryLimits.MAX_PAGE_SIZE) {
-            violations.add(new FieldViolation(
-                    "size",
-                    "phải nằm trong khoảng [" + ChargingQueryLimits.MIN_PAGE_SIZE
-                            + ", " + ChargingQueryLimits.MAX_PAGE_SIZE + "]"
-            ));
-        }
+        validatePagination(page, size, violations);
 
         throwIfInvalid(violations);
         return new SearchStationsQuery(criteria, sort, page, size);
@@ -105,17 +95,7 @@ public class StationFilterParamParser {
         StationFilterCriteria criteria = parseCriteria(raw, false, violations);
         int page = parseIntOrDefault(pageRaw, ChargingQueryLimits.DEFAULT_PAGE, "page", violations);
         int size = parseIntOrDefault(sizeRaw, ChargingQueryLimits.DEFAULT_PAGE_SIZE, "size", violations);
-
-        if (page < 0) {
-            violations.add(new FieldViolation("page", "phải lớn hơn hoặc bằng 0"));
-        }
-        if (size < ChargingQueryLimits.MIN_PAGE_SIZE || size > ChargingQueryLimits.MAX_PAGE_SIZE) {
-            violations.add(new FieldViolation(
-                    "size",
-                    "phải nằm trong khoảng [" + ChargingQueryLimits.MIN_PAGE_SIZE
-                            + ", " + ChargingQueryLimits.MAX_PAGE_SIZE + "]"
-            ));
-        }
+        validatePagination(page, size, violations);
 
         throwIfInvalid(violations);
         return new FindNearbyStationsQuery(origin, radiusMeters, criteria, page, size);
@@ -195,7 +175,11 @@ public class StationFilterParamParser {
         String trimmed = raw.trim();
         if (trimmed.length() < ChargingQueryLimits.MIN_SEARCH_QUERY_LENGTH
                 || trimmed.length() > ChargingQueryLimits.MAX_SEARCH_QUERY_LENGTH) {
-            violations.add(new FieldViolation("q", "độ dài phải nằm trong khoảng [2, 200] ký tự"));
+            violations.add(new FieldViolation(
+                    "q",
+                    "độ dài phải nằm trong khoảng [" + ChargingQueryLimits.MIN_SEARCH_QUERY_LENGTH
+                            + ", " + ChargingQueryLimits.MAX_SEARCH_QUERY_LENGTH + "] ký tự"
+            ));
             return null;
         }
         return trimmed;
@@ -226,7 +210,10 @@ public class StationFilterParamParser {
             return List.of();
         }
         if (tokens.size() > ChargingQueryLimits.MAX_FILTER_AREA_IDS) {
-            violations.add(new FieldViolation("administrativeAreaIds", "tối đa 50 giá trị"));
+            violations.add(new FieldViolation(
+                    "administrativeAreaIds",
+                    "tối đa " + ChargingQueryLimits.MAX_FILTER_AREA_IDS + " giá trị"
+            ));
             return List.of();
         }
         List<Integer> ids = new ArrayList<>(tokens.size());
@@ -239,7 +226,10 @@ public class StationFilterParamParser {
                 }
                 ids.add(id);
             } catch (NumberFormatException ex) {
-                violations.add(new FieldViolation("administrativeAreaIds", "giá trị không phải số nguyên hợp lệ: " + token));
+                violations.add(new FieldViolation(
+                        "administrativeAreaIds",
+                        "giá trị không phải số nguyên hợp lệ: " + token
+                ));
                 return List.of();
             }
         }
@@ -252,7 +242,10 @@ public class StationFilterParamParser {
             return List.of();
         }
         if (tokens.size() > ChargingQueryLimits.MAX_FILTER_OPERATOR_IDS) {
-            violations.add(new FieldViolation("operatorIds", "tối đa 50 giá trị"));
+            violations.add(new FieldViolation(
+                    "operatorIds",
+                    "tối đa " + ChargingQueryLimits.MAX_FILTER_OPERATOR_IDS + " giá trị"
+            ));
             return List.of();
         }
         List<UUID> ids = new ArrayList<>(tokens.size());
@@ -273,7 +266,10 @@ public class StationFilterParamParser {
             return List.of();
         }
         if (tokens.size() > ChargingQueryLimits.MAX_FILTER_CONNECTOR_CODES) {
-            violations.add(new FieldViolation("connectorTypeCodes", "tối đa 30 giá trị"));
+            violations.add(new FieldViolation(
+                    "connectorTypeCodes",
+                    "tối đa " + ChargingQueryLimits.MAX_FILTER_CONNECTOR_CODES + " giá trị"
+            ));
             return List.of();
         }
         Set<String> unique = new LinkedHashSet<>();
@@ -281,7 +277,8 @@ public class StationFilterParamParser {
             if (token.isBlank() || token.length() > ChargingQueryLimits.MAX_CONNECTOR_CODE_LENGTH) {
                 violations.add(new FieldViolation(
                         "connectorTypeCodes",
-                        "mỗi mã đầu nối phải không rỗng và tối đa 50 ký tự"
+                        "mỗi mã đầu nối phải không rỗng và tối đa "
+                                + ChargingQueryLimits.MAX_CONNECTOR_CODE_LENGTH + " ký tự"
                 ));
                 return List.of();
             }
@@ -483,6 +480,19 @@ public class StationFilterParamParser {
             }
         }
         return tokens;
+    }
+
+    private static void validatePagination(int page, int size, List<FieldViolation> violations) {
+        if (page < 0) {
+            violations.add(new FieldViolation("page", "phải lớn hơn hoặc bằng 0"));
+        }
+        if (size < ChargingQueryLimits.MIN_PAGE_SIZE || size > ChargingQueryLimits.MAX_PAGE_SIZE) {
+            violations.add(new FieldViolation(
+                    "size",
+                    "phải nằm trong khoảng [" + ChargingQueryLimits.MIN_PAGE_SIZE
+                            + ", " + ChargingQueryLimits.MAX_PAGE_SIZE + "]"
+            ));
+        }
     }
 
     private static void throwIfInvalid(List<FieldViolation> violations) {

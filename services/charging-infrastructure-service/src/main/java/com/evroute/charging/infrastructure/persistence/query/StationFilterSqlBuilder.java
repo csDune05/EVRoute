@@ -114,7 +114,10 @@ public class StationFilterSqlBuilder {
             return;
         }
         where.append(" AND s.geom IS NOT NULL")
-                .append(" AND ST_Intersects(s.geom, ST_MakeEnvelope(:bboxMinLon, :bboxMinLat, :bboxMaxLon, :bboxMaxLat, 4326))");
+                .append(" AND ST_Intersects(s.geom,")
+                .append(" ST_MakeEnvelope(:bboxMinLon, :bboxMinLat, :bboxMaxLon, :bboxMaxLat, ")
+                .append(GeoConstants.SRID_WGS84)
+                .append("))");
         params.addValue("bboxMinLon", bbox.minLongitude());
         params.addValue("bboxMinLat", bbox.minLatitude());
         params.addValue("bboxMaxLon", bbox.maxLongitude());
@@ -144,8 +147,12 @@ public class StationFilterSqlBuilder {
         String escaped = VietnameseTextNormalizer.escapeLikePattern(normalizedSearchQuery);
         where.append("""
                  AND (
-                     regexp_replace(translate(lower(s.name), :vnAccented, :vnAscii), '\\s+', ' ', 'g') LIKE :searchPattern ESCAPE '\\'
-                     OR regexp_replace(translate(lower(s.address_text), :vnAccented, :vnAscii), '\\s+', ' ', 'g') LIKE :searchPattern ESCAPE '\\'
+                     regexp_replace(
+                         translate(lower(s.name), :vnAccented, :vnAscii), '\\s+', ' ', 'g'
+                     ) LIKE :searchPattern ESCAPE '\\'
+                     OR regexp_replace(
+                         translate(lower(s.address_text), :vnAccented, :vnAscii), '\\s+', ' ', 'g'
+                     ) LIKE :searchPattern ESCAPE '\\'
                  )
                 """);
         params.addValue("vnAccented", VietnameseTextNormalizer.SQL_VIETNAMESE_ACCENTED);
@@ -249,9 +256,11 @@ public class StationFilterSqlBuilder {
         }
 
         if (Boolean.TRUE.equals(criteria.hasPrice())) {
-            where.append(" AND EXISTS (SELECT 1 FROM service_prices sp_any WHERE sp_any.station_service_id = ss.id)");
+            where.append(" AND EXISTS (SELECT 1 FROM service_prices sp_any")
+                    .append(" WHERE sp_any.station_service_id = ss.id)");
         } else if (Boolean.FALSE.equals(criteria.hasPrice())) {
-            where.append(" AND NOT EXISTS (SELECT 1 FROM service_prices sp_any WHERE sp_any.station_service_id = ss.id)");
+            where.append(" AND NOT EXISTS (SELECT 1 FROM service_prices sp_any")
+                    .append(" WHERE sp_any.station_service_id = ss.id)");
         }
     }
 
@@ -265,12 +274,19 @@ public class StationFilterSqlBuilder {
         }
         if (Boolean.TRUE.equals(openNow)) {
             if (includeUnknownOpeningHours) {
-                where.append(" AND (").append(IS_OPEN_NOW_SQL).append(" OR NOT ").append(HAS_OPENING_HOURS_SQL).append(")");
+                where.append(" AND (")
+                        .append(IS_OPEN_NOW_SQL)
+                        .append(" OR NOT ")
+                        .append(HAS_OPENING_HOURS_SQL)
+                        .append(")");
             } else {
                 where.append(" AND ").append(IS_OPEN_NOW_SQL);
             }
         } else {
-            where.append(" AND ").append(HAS_OPENING_HOURS_SQL).append(" AND NOT ").append(IS_OPEN_NOW_SQL);
+            where.append(" AND ")
+                    .append(HAS_OPENING_HOURS_SQL)
+                    .append(" AND NOT ")
+                    .append(IS_OPEN_NOW_SQL);
         }
     }
 

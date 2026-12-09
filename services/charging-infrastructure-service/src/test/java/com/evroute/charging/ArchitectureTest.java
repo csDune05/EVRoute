@@ -48,12 +48,20 @@ class ArchitectureTest {
             );
 
     @ArchTest
-    static final ArchRule applicationMustNotDependOnOuterLayers = noClasses()
+    static final ArchRule applicationMustNotDependOnOuterLayersOrForbiddenFrameworks = noClasses()
             .that().resideInAPackage("..application..")
             .should().dependOnClassesThat().resideInAnyPackage(
                     "..infrastructure..",
                     "..presentation..",
-                    "jakarta.servlet.."
+                    "jakarta.servlet..",
+                    "org.springframework.web..",
+                    "org.springframework.data..",
+                    "org.springframework.jdbc..",
+                    "jakarta.persistence..",
+                    "org.hibernate..",
+                    "com.fasterxml.jackson..",
+                    "tools.jackson..",
+                    "java.sql.."
             );
 
     @ArchTest
@@ -61,6 +69,20 @@ class ArchitectureTest {
             .that().resideInAPackage("..presentation..")
             .should().dependOnClassesThat().resideInAnyPackage(
                     "..infrastructure.."
+            );
+
+    @ArchTest
+    static final ArchRule presentationMustNotAccessOutputPortsDirectly = noClasses()
+            .that().resideInAPackage("..presentation..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "..domain.port.out.."
+            );
+
+    @ArchTest
+    static final ArchRule presentationMustNotDependOnUseCaseImplementations = noClasses()
+            .that().resideInAPackage("..presentation..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "..application.usecase.impl.."
             );
 
     @ArchTest
