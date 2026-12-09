@@ -1,86 +1,93 @@
-# Docker Compose — Multi-container orchestration
-# Run: docker compose up --build
-# Docs: https://docs.docker.com/compose/
+# EVRoute — Docker Compose Orchestration
+# Usage:
+#   1. Copy .env.example -> .env (at repo root) and fill in CHARGING_DB_PASSWORD
+#   2. Run: docker compose up --build
+#
+# Network policy:
+#   - ONLY API Gateway (:8080) is published to the host network.
+#   - Backend microservices (:5001, :5002) stay isolated inside `evroute-net`.
 
 services:
-  # ─── Frontend ────────────────────────────────────
-  frontend:
-    build: ./frontend
-    ports:
-      - "${FRONTEND_PORT:-3000}:3000"
-    depends_on:
-      - gateway
-    networks:
-      - app-network
-
-  # ─── API Gateway ─────────────────────────────────
+  # ─── API Gateway (Single External Entry Point) ───
   gateway:
-    build: ./gateway
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    container_name: evroute-gateway
     ports:
-      - "${GATEWAY_PORT:-8080}:8000"
+      - "${GATEWAY_PORT:-8080}:8080"
+    environment:
+      SERVER_PORT: 8080
+      CHARGING_SERVICE_URL: http://charging-infrastructure-service:5001
+      ROUTING_SERVICE_URL: http://routing-service:5002
+      GATEWAY_CONNECT_TIMEOUT: ${GATEWAY_CONNECT_TIMEOUT:-3s}
+      GATEWAY_READ_TIMEOUT: ${GATEWAY_READ_TIMEOUT:-10s}
+      CORS_ALLOWED_ORIGIN_1: ${CORS_ALLOWED_ORIGIN_1:-http://localhost:3000}
+      CORS_ALLOWED_ORIGIN_2: ${CORS_ALLOWED_ORIGIN_2:-http://localhost:5173}
     depends_on:
-      - service-a
-      - service-b
+      charging-infrastructure-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 25s
+      retries: 3
+    restart: unless-stopped
     networks:
-      - app-network
+      - evroute-net
 
-  # ─── Service A ───────────────────────────────────
-  service-a:
-    build: ./services/service-a
-    ports:
-      - "${SERVICE_A_PORT:-5001}:5000"
-    env_file:
-      - .env
+  # ─── Charging Infrastructure Service (Internal Only — No Host Port) ───
+  charging-infrastructure-service:
+    build:
+      context: ./services/charging-infrastructure-service
+      dockerfile: Dockerfile
+    container_name: evroute-charging-infrastructure-service
+    expose:
+      - "5001"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      SERVER_PORT: 5001
+      DB_URL: ${CHARGING_DB_URL:-jdbc:postgresql://host.docker.internal:5432/evroute_charging_infrastructure}
+      DB_USERNAME: ${CHARGING_DB_USERNAME:-postgres}
+      DB_PASSWORD: ${CHARGING_DB_PASSWORD:?CHARGING_DB_PASSWORD is required in root .env}
+      AVAILABILITY_FRESHNESS_TTL: ${AVAILABILITY_FRESHNESS_TTL:-PT15M}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:5001/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
     networks:
-      - app-network
-    # healthcheck:
-    #   test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
-    #   interval: 30s
-    #   timeout: 10s
-    #   retries: 3
+      - evroute-net
 
-  # ─── Service B ───────────────────────────────────
-  service-b:
-    build: ./services/service-b
-    ports:
-      - "${SERVICE_B_PORT:-5002}:5000"
-    env_file:
-      - .env
-    networks:
-      - app-network
-
-  # ─── Shared Infrastructure (uncomment as needed) ─
-  # db:
-  #   image: postgres:16-alpine    # or mysql:8, mongo:7, etc.
-  #   ports:
-  #     - "${DB_PORT:-5432}:5432"
+  # ─── Routing Service (Planned — Uncomment When Implemented) ───
+  # routing-service:
+  #   build:
+  #     context: ./services/routing-service
+  #     dockerfile: Dockerfile
+  #   container_name: evroute-routing-service
+  #   expose:
+  #     - "5002"
+  #   extra_hosts:
+  #     - "host.docker.internal:host-gateway"
   #   environment:
-  #     POSTGRES_DB: ${DB_NAME:-mydb}
-  #     POSTGRES_USER: ${DB_USER:-admin}
-  #     POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}
-  #   volumes:
-  #     - db-data:/var/lib/postgresql/data
+  #     SERVER_PORT: 5002
+  #     DB_URL: ${ROUTING_DB_URL:-jdbc:postgresql://host.docker.internal:5432/evroute_routing}
+  #     DB_USERNAME: ${ROUTING_DB_USERNAME:-postgres}
+  #     DB_PASSWORD: ${ROUTING_DB_PASSWORD}
+  #     CHARGING_SERVICE_URL: http://charging-infrastructure-service:5001
+  #   depends_on:
+  #     charging-infrastructure-service:
+  #       condition: service_healthy
+  #   restart: unless-stopped
   #   networks:
-  #     - app-network
-
-  # redis:
-  #   image: redis:7-alpine
-  #   ports:
-  #     - "6379:6379"
-  #   networks:
-  #     - app-network
-
-  # rabbitmq:
-  #   image: rabbitmq:3-management-alpine
-  #   ports:
-  #     - "5672:5672"
-  #     - "15672:15672"
-  #   networks:
-  #     - app-network
+  #     - evroute-net
 
 networks:
-  app-network:
+  evroute-net:
+    name: evroute-net
     driver: bridge
-
-# volumes:
-#   db-data:

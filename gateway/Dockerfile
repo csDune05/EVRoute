@@ -1,8 +1,26 @@
-# API Gateway — Dockerfile
-# Replace with your actual setup.
-# See .ai/prompts/create-dockerfile.md for templates (Node.js, Python, Go, Nginx).
-#
-# Requirements: expose port 8000, route to backend services.
+# syntax=docker/dockerfile:1
 
-# TODO: Replace with your actual Dockerfile.
-FROM scratch
+FROM eclipse-temurin:21-jdk-alpine AS builder
+WORKDIR /build
+
+COPY .mvn/ .mvn/
+COPY mvnw pom.xml ./
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw dependency:go-offline -B
+
+COPY src/ src/
+RUN ./mvnw package -DskipTests -B
+
+FROM eclipse-temurin:21-jre-alpine AS runtime
+WORKDIR /app
+
+RUN addgroup -S evroute && adduser -S evroute -G evroute
+COPY --from=builder /build/target/gateway-*.jar /app/app.jar
+RUN chown evroute:evroute /app/app.jar
+
+USER evroute
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=25s --retries=3 \
+  CMD wget --spider -q http://localhost:8080/health || exit 1
+
+ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]
