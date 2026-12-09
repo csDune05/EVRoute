@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: charging-infrastructure-service
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/evroute_charging_infrastructure}
     username: ${DB_USERNAME:postgres}
@@ -37,3 +41,9 @@ evroute:
       allowed-origins:
         - ${CORS_ALLOWED_ORIGIN_FRONTEND:http://localhost:3000}
         - ${CORS_ALLOWED_ORIGIN_GATEWAY:http://localhost:8080}
+
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"
+  level:
+    com.evroute.charging: ${LOG_LEVEL:INFO}
