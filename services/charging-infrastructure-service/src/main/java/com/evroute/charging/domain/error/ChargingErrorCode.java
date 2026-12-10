@@ -10,6 +10,20 @@ public enum ChargingErrorCode implements ErrorCode {
             "Không tìm thấy trạm",
             "https://evroute.vn/problems/station-not-found",
             "Không tìm thấy trạm tương ứng với định danh được cung cấp."
+    ),
+    REFERENCE_NOT_FOUND(
+            "REFERENCE_NOT_FOUND",
+            404,
+            "Không tìm thấy dữ liệu tham chiếu",
+            "https://evroute.vn/problems/reference-not-found",
+            "Dữ liệu tham chiếu được cung cấp không tồn tại."
+    ),
+    RESOURCE_CONFLICT(
+            "RESOURCE_CONFLICT",
+            409,
+            "Xung đột dữ liệu",
+            "https://evroute.vn/problems/resource-conflict",
+            "Dữ liệu vi phạm ràng buộc duy nhất hoặc xung đột trạng thái."
     );
 
     private final String code;

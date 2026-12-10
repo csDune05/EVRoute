@@ -27,13 +27,14 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("EVRoute Charging Infrastructure API")
-                        .version("1.0.0")
+                        .version("1.1.0")
                         .description("""
-                                API REST công khai cho Charging Infrastructure service (EVRoute).
+                                API REST công khai và quản trị cho Charging Infrastructure service (EVRoute).
 
                                 Hỗ trợ tìm kiếm văn bản tiếng Việt không dấu, lọc đa tiêu chí,
                                 bản đồ marker gọn nhẹ, tìm trạm gần theo bán kính PostGIS,
-                                chi tiết trạm, trạng thái khả dụng realtime, danh mục và thống kê/heatmap.
+                                chi tiết trạm, trạng thái khả dụng realtime, danh mục, thống kê/heatmap
+                                và các API quản trị trạm (`/api/v1/admin/stations/**`).
 
                                 Quy ước dữ liệu:
                                 - Giá trị chưa biết được giữ là `null` (không chuyển thành 0).
