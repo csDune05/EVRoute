@@ -2,13 +2,20 @@ openapi: 3.0.3
 
 info:
   title: EVRoute Charging Infrastructure API
-  version: 1.0.0
+  version: 1.1.0
   description: |
-    API REST công khai cho Charging Infrastructure service.
+    API REST và hợp đồng sự kiện bất đồng bộ (Kafka) cho Charging Infrastructure service.
 
-    API hỗ trợ các chức năng MVP gồm bản đồ trạm, tìm kiếm văn bản, tìm kiếm
-    không gian, bộ lọc, thông tin chi tiết, trạng thái khả dụng, dữ liệu danh mục,
-    thống kê cơ bản và bản đồ nhiệt mật độ trạm.
+    Service hỗ trợ:
+    - **Public Read APIs:** bản đồ trạm, tìm kiếm văn bản, tìm kiếm không gian, bộ lọc,
+      thông tin chi tiết, trạng thái khả dụng, dữ liệu danh mục, thống kê và heatmap.
+    - **Admin Write APIs (`/api/v1/admin/**`):** thêm mới trạm, cập nhật hồ sơ trạm,
+      ngừng hoạt động mềm (soft-deactivate) và cập nhật trạng thái chỗ trống quan sát.
+    - **Internal Sync API (`/internal/v1/**`):** đồng bộ toàn bộ snapshot trạm lên Kafka
+      (bị API Gateway chặn `403` từ bên ngoài).
+    - **Event-Driven Outbox (Kafka):** phát sự kiện hồ sơ trạm và khả dụng trạm thông qua
+      mẫu **Transactional Outbox** để các service downstream (như `routing-service`) duy trì
+      Read-Model cục bộ.
 
     Quy tắc dữ liệu:
     - Giá trị chưa biết được giữ là `null`; API không chuyển số lượng chưa biết thành 0.
@@ -34,7 +41,11 @@ tags:
   - name: Operations
     description: Các endpoint kiểm tra trạng thái hoạt động của service.
   - name: Stations
-    description: Tìm kiếm và truy xuất dữ liệu hạ tầng sạc.
+    description: Tìm kiếm và truy xuất dữ liệu hạ tầng sạc công khai.
+  - name: Station Administration
+    description: API quản trị để thêm mới, cập nhật hồ sơ, ngừng hoạt động mềm và cập nhật khả dụng trạm.
+  - name: Internal Sync
+    description: API nội bộ kích hoạt đồng bộ snapshot sang Kafka (bị API Gateway chặn `403` từ bên ngoài).
   - name: Reference Data
     description: Truy xuất dữ liệu danh mục dùng cho bộ lọc của bounded context này.
   - name: Statistics
@@ -417,13 +428,240 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /admin/stations:
+    post:
+      tags: [Station Administration]
+      summary: Thêm mới một trạm sạc hoặc trạm đổi pin
+      description: |
+        Tạo mới hoàn chỉnh một trạm kèm giờ hoạt động, danh sách dịch vụ (`station_services`),
+        năng lực sạc/đổi pin và bảng giá tham khảo trong cùng một transaction.
+
+        Quy tắc nghiệp vụ & toàn vẹn dữ liệu:
+        - Nếu `status = ACTIVE`, bắt buộc cung cấp `location` (kinh độ/vĩ độ WGS84 hợp lệ).
+        - Nếu không truyền `dataSourceId`, service tự gán nguồn dữ liệu mặc định loại `MANUAL` (`EVRoute Admin`).
+        - Không được trùng cặp `(operatorId, serviceType)` trong cùng một trạm.
+        - Các ràng buộc số lượng: `0 <= available <= operational <= total`.
+        - Trong cùng transaction DB, service ghi bản ghi sự kiện `STATION_PROFILE_CHANGED`
+          (và `STATION_AVAILABILITY_CHANGED` nếu có số liệu khả dụng ban đầu) vào bảng `outbox_events`
+          để Outbox Relay đẩy bất đồng bộ lên Kafka.
+      operationId: createStation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StationWriteRequest'
+            examples:
+              createCarChargingStation:
+                $ref: '#/components/examples/CreateStationRequestExample'
+      responses:
+        '201':
+          description: Đã tạo trạm thành công.
+          headers:
+            Location:
+              description: Đường dẫn truy xuất thông tin chi tiết của trạm vừa tạo.
+              schema:
+                type: string
+                example: /api/v1/stations/9cd54d5c-8998-4d8c-a564-37d73a65b971
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/ReferenceNotFound'
+        '409':
+          $ref: '#/components/responses/ResourceConflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/stations/{stationId}:
+    put:
+      tags: [Station Administration]
+      summary: Cập nhật toàn bộ hồ sơ của một trạm
+      description: |
+        Cập nhật thông tin chung, vị trí, trạng thái, lịch hoạt động, danh sách dịch vụ,
+        năng lực sạc/đổi pin và khung giá của trạm trong một transaction nguyên tử (atomic).
+
+        - Các tập con (`openingHours`, `services`, `prices`) được thay thế trọn gói trong cùng transaction
+          để tránh lộ trạng thái dữ liệu dở dang.
+        - Sau khi lưu thành công, service ghi sự kiện `STATION_PROFILE_CHANGED` (`sourceAction = UPDATED`)
+          vào bảng `outbox_events` trong cùng transaction DB.
+      operationId: updateStation
+      parameters:
+        - $ref: '#/components/parameters/StationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StationWriteRequest'
+            examples:
+              updateCarChargingStation:
+                $ref: '#/components/examples/CreateStationRequestExample'
+      responses:
+        '200':
+          description: Đã cập nhật hồ sơ trạm thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/StationOrReferenceNotFound'
+        '409':
+          $ref: '#/components/responses/ResourceConflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags: [Station Administration]
+      summary: Ngừng hoạt động mềm một trạm (Soft Delete)
+      description: |
+        Không xóa cứng bản ghi để bảo toàn tham chiếu lịch sử; chuyển `status` của trạm sang `INACTIVE`.
+        Thao tác mang tính idempotent: nếu trạm đã ở trạng thái `INACTIVE` vẫn trả `204 No Content`.
+
+        Trong cùng transaction DB, service ghi sự kiện `STATION_PROFILE_CHANGED`
+        (`sourceAction = DEACTIVATED`, `status = INACTIVE`) vào bảng `outbox_events`
+        để `routing-service` loại trạm khỏi tập ứng viên định tuyến.
+      operationId: deactivateStation
+      parameters:
+        - $ref: '#/components/parameters/StationId'
+      responses:
+        '204':
+          description: Đã chuyển trạm sang trạng thái `INACTIVE`.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/StationNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/stations/{stationId}/availability:
+    patch:
+      tags: [Station Administration]
+      summary: Cập nhật số lượng chỗ trống / pin sẵn sàng quan sát của trạm
+      description: |
+        Cập nhật nhanh số liệu khả dụng thời gian thực cho một hoặc nhiều năng lực sạc (`charging`)
+        và/hoặc tủ đổi pin (`batterySwap`) thuộc trạm trong cùng một transaction.
+
+        Quy tắc kiểm tra:
+        - Phải có ít nhất một phần tử trong `charging` hoặc `batterySwap`.
+        - Mọi `capabilityId` phải thuộc đúng `stationId` trên path; nếu không trả `404 REFERENCE_NOT_FOUND`.
+        - Bảo đảm ràng buộc `0 <= availablePortCount <= operationalPortCount <= totalPortCount`
+          (và tương tự cho `readyBatteryCount <= operationalSlotCount <= totalSlotCount`).
+        - Nếu bỏ trống `observedAt`, service tự điền thời điểm hiện tại theo `Clock`.
+        - Trong cùng transaction DB, service ghi sự kiện `STATION_AVAILABILITY_CHANGED` vào bảng
+          `outbox_events` để cập nhật nhẹ Read-Model bên `routing-service` mà không cần snap lại tọa độ.
+      operationId: updateStationAvailability
+      parameters:
+        - $ref: '#/components/parameters/StationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStationAvailabilityRequest'
+            examples:
+              updateAvailability:
+                $ref: '#/components/examples/UpdateAvailabilityRequestExample'
+      responses:
+        '200':
+          description: Trạng thái khả dụng mới nhất của trạm sau khi cập nhật.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationAvailability'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/StationOrReferenceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /internal/v1/sync/stations/publish-all:
+    servers:
+      - url: http://localhost:5001
+        description: Môi trường local nội bộ (bị API Gateway chặn 403 khi gọi từ bên ngoài)
+      - url: http://charging-infrastructure-service:5001
+        description: Mạng Docker nội bộ (evroute-net)
+    post:
+      tags: [Internal Sync]
+      summary: Đẩy toàn bộ snapshot trạm hiện có vào Outbox để đồng bộ Kafka
+      description: |
+        Endpoint nội bộ dùng để khởi tạo dữ liệu ban đầu (Initial Bootstrap) hoặc đồng bộ lại
+        toàn bộ Read-Model của các service consumer (như `routing-service`).
+
+        - Bị API Gateway chặn `403 FORBIDDEN` đối với traffic từ bên ngoài.
+        - Đọc danh sách trạm theo từng lô (`batchSize`), tạo các sự kiện `STATION_PROFILE_CHANGED`
+          (và tùy chọn `STATION_AVAILABILITY_CHANGED`) với `sourceAction = SNAPSHOT_SYNC`
+          vào bảng `outbox_events` để Outbox Relay phát tuần tự lên Kafka.
+      operationId: publishAllStationsSnapshot
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StationSnapshotSyncRequest'
+            example:
+              includeAvailability: true
+              batchSize: 200
+      responses:
+        '202':
+          description: Đã ghi nhận yêu cầu đồng bộ và đưa các sự kiện snapshot vào bảng outbox.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationSnapshotSyncResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
 x-grpc:
   enabled: false
   reason: MVP chưa cung cấp giao diện gRPC.
 
 x-async-events:
-  enabled: false
-  reason: MVP chưa dùng message broker hoặc phát integration event.
+  enabled: true
+  broker:
+    type: Apache Kafka (KRaft)
+    bootstrapServersLocal: localhost:9092
+    bootstrapServersDocker: kafka:29092
+    serialization: application/json (UTF-8)
+  deliveryPattern:
+    name: Transactional Outbox
+    outboxTable: public.outbox_events
+    guarantee: At-least-once delivery; consumers MUST be idempotent and enforce monotonic occurredAt checks.
+    ordering: Partitioned by `stationId` (UUID string) so events for the same station preserve order.
+  channels:
+    evroute.charging.station-profile.v1:
+      operation: publish
+      summary: Phát bản ghi đầy đủ (snapshot) hồ sơ trạm mỗi khi trạm được tạo, cập nhật, ngừng hoạt động hoặc chạy bootstrap sync.
+      topicConfig:
+        cleanupPolicy: compact
+        partitions: 6
+        partitionKey: stationId
+      consumers:
+        - routing-service (cập nhật `routing.station_read_model` và pre-snap `car_node_id`/`motorcycle_node_id` khi tọa độ thay đổi)
+      message:
+        name: StationProfileChangedEvent
+        payloadSchemaRef: '#/components/schemas/StationProfileChangedEvent'
+    evroute.charging.station-availability.v1:
+      operation: publish
+      summary: Phát trạng thái khả dụng mới nhất (số cổng sạc trống / pin sẵn sàng) khi có cập nhật realtime hoặc bootstrap sync.
+      topicConfig:
+        cleanupPolicy: delete
+        retentionMs: 259200000
+        partitions: 6
+        partitionKey: stationId
+      consumers:
+        - routing-service (chỉ cập nhật các cột availability trên `routing.station_read_model`, không snap lại tọa độ)
+      message:
+        name: StationAvailabilityChangedEvent
+        payloadSchemaRef: '#/components/schemas/StationAvailabilityChangedEvent'
 
 components:
   parameters:
@@ -681,6 +919,43 @@ components:
             instance: /api/v1/stations/9cd54d5c-8998-4d8c-a564-37d73a65b971
             code: STATION_NOT_FOUND
             traceId: 4e3789347ef24c18
+
+    ReferenceNotFound:
+      description: Tài nguyên tham chiếu không tồn tại (nhà vận hành, khu vực hành chính, loại đầu nối hoặc nguồn dữ liệu).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://evroute.vn/problems/reference-not-found
+            title: Không tìm thấy dữ liệu tham chiếu
+            status: 404
+            detail: Không tìm thấy loại đầu nối có mã 'UNKNOWN_CODE'.
+            instance: /api/v1/admin/stations
+            code: REFERENCE_NOT_FOUND
+            traceId: 7c4128a1b5f0419e
+
+    StationOrReferenceNotFound:
+      description: Trạm hoặc tài nguyên con/tham chiếu (`capabilityId`, `operatorId`, `connectorTypeCode`, ...) không tồn tại.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    ResourceConflict:
+      description: Dữ liệu vi phạm ràng buộc duy nhất hoặc xung đột trạng thái (ví dụ trùng cặp `(operatorId, serviceType)`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://evroute.vn/problems/resource-conflict
+            title: Xung đột dữ liệu
+            status: 409
+            detail: Trạm không được chứa hai dịch vụ trùng nhà vận hành và loại dịch vụ.
+            instance: /api/v1/admin/stations
+            code: RESOURCE_CONFLICT
+            traceId: 39a0f12b71de4a02
 
     InternalServerError:
       description: Server gặp lỗi ngoài dự kiến.
@@ -1469,8 +1744,591 @@ components:
       enum:
         - INVALID_REQUEST
         - STATION_NOT_FOUND
+        - REFERENCE_NOT_FOUND
+        - RESOURCE_CONFLICT
         - INTERNAL_ERROR
         - SERVICE_UNAVAILABLE
+
+    ChargingCapabilityWriteRequest:
+      type: object
+      properties:
+        connectorTypeCode:
+          type: string
+          maxLength: 50
+          nullable: true
+          description: Mã đầu nối tồn tại trong `GET /connector-types`.
+          example: CCS2
+        currentType:
+          $ref: '#/components/schemas/CurrentType'
+          default: UNKNOWN
+        maxPowerKw:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          nullable: true
+          example: 60
+        totalChargerCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          example: 2
+        operationalChargerCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          example: 2
+        totalPortCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          example: 4
+        operationalPortCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          example: 4
+        availablePortCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          example: 3
+        availabilityObservedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Nếu gửi `availablePortCount` mà bỏ trống trường này, service tự điền theo `Clock`.
+        note:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    SwapCapabilityWriteRequest:
+      type: object
+      properties:
+        compatibleBatteryType:
+          type: string
+          maxLength: 150
+          nullable: true
+          example: Selex BP-48V
+        batteryCapacityKwh:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          nullable: true
+          example: 1.5
+        totalCabinetCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          example: 1
+        operationalCabinetCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          example: 1
+        totalSlotCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          example: 12
+        operationalSlotCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          example: 12
+        readyBatteryCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          example: 8
+        availabilityObservedAt:
+          type: string
+          format: date-time
+          nullable: true
+        note:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    ServicePriceWriteRequest:
+      type: object
+      required: [priceType, amount]
+      properties:
+        priceType:
+          $ref: '#/components/schemas/PriceType'
+        amount:
+          type: number
+          format: double
+          minimum: 0
+          example: 3858
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          default: VND
+          example: VND
+        startTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+          nullable: true
+          description: Bắt buộc đi theo cặp cùng `endTime` (hoặc cả hai cùng `null` cho giá cả ngày).
+          example: '06:00:00'
+        endTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$'
+          nullable: true
+          example: '22:00:00'
+        description:
+          type: string
+          maxLength: 255
+          nullable: true
+          example: Giá sạc DC giờ tiêu chuẩn
+
+    StationServiceWriteRequest:
+      type: object
+      required: [operatorId, serviceType]
+      properties:
+        operatorId:
+          type: string
+          format: uuid
+          description: UUID nhà vận hành từ `GET /operators`.
+        serviceType:
+          $ref: '#/components/schemas/ServiceType'
+        status:
+          $ref: '#/components/schemas/ServiceStatus'
+          default: OPERATIONAL
+        chargingCapabilities:
+          type: array
+          description: Áp dụng cho `CAR_CHARGING` và `MOTORBIKE_CHARGING`.
+          items:
+            $ref: '#/components/schemas/ChargingCapabilityWriteRequest'
+        swapCapabilities:
+          type: array
+          description: Áp dụng cho `BATTERY_SWAP`.
+          items:
+            $ref: '#/components/schemas/SwapCapabilityWriteRequest'
+        prices:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServicePriceWriteRequest'
+
+    StationWriteRequest:
+      type: object
+      required: [name, address, status, services]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 255
+          example: Trạm sạc nhanh VinFast Mỹ Đình
+        address:
+          type: string
+          minLength: 5
+          maxLength: 500
+          example: Số 1 Lê Đức Thọ, Nam Từ Liêm, Hà Nội
+        location:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/GeoPoint'
+          nullable: true
+          description: Bắt buộc khác `null` khi `status = ACTIVE`.
+        administrativeAreaId:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          description: ID khu vực hành chính từ `GET /administrative-areas`.
+          example: 9
+        dataSourceId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Tùy chọn; nếu bỏ trống, service tự gán nguồn dữ liệu `MANUAL` mặc định.
+        timezone:
+          type: string
+          maxLength: 50
+          default: Asia/Ho_Chi_Minh
+          example: Asia/Ho_Chi_Minh
+        phoneNumber:
+          type: string
+          maxLength: 30
+          nullable: true
+          example: '1900232389'
+        imageUrl:
+          type: string
+          format: uri
+          nullable: true
+        status:
+          $ref: '#/components/schemas/StationStatus'
+        lastVerifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+        note:
+          type: string
+          maxLength: 1000
+          nullable: true
+        openingHours:
+          type: array
+          description: Lịch hoạt động theo từng ngày trong tuần. Bỏ trống hoặc mảng rỗng nghĩa là chưa rõ giờ mở cửa.
+          items:
+            $ref: '#/components/schemas/DailyOpeningHours'
+        services:
+          type: array
+          minItems: 1
+          description: Danh sách dịch vụ tại trạm (tối thiểu 1 dịch vụ; không trùng cặp `(operatorId, serviceType)`).
+          items:
+            $ref: '#/components/schemas/StationServiceWriteRequest'
+
+    ChargingAvailabilityPatchItem:
+      type: object
+      required: [capabilityId]
+      properties:
+        capabilityId:
+          type: string
+          format: uuid
+        operationalPortCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Tùy chọn cập nhật số cổng đang vận hành; bỏ trống để giữ nguyên giá trị hiện tại.
+        availablePortCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Số cổng sạc đang trống quan sát được (`null` biểu thị chưa rõ).
+
+    SwapAvailabilityPatchItem:
+      type: object
+      required: [capabilityId]
+      properties:
+        capabilityId:
+          type: string
+          format: uuid
+        operationalSlotCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Tùy chọn cập nhật số ngăn tủ đang vận hành; bỏ trống để giữ nguyên giá trị hiện tại.
+        readyBatteryCount:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Số pin đã sạc đầy sẵn sàng đổi (`null` biểu thị chưa rõ).
+
+    UpdateStationAvailabilityRequest:
+      type: object
+      properties:
+        observedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Thời điểm quan sát; nếu bỏ trống sẽ dùng thời điểm hiện tại theo `Clock`.
+        charging:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChargingAvailabilityPatchItem'
+        batterySwap:
+          type: array
+          items:
+            $ref: '#/components/schemas/SwapAvailabilityPatchItem'
+
+    StationSnapshotSyncRequest:
+      type: object
+      properties:
+        statuses:
+          type: array
+          uniqueItems: true
+          description: Tùy chọn lọc trạng thái trạm cần đẩy snapshot; bỏ trống để đồng bộ toàn bộ trạm trong DB.
+          items:
+            $ref: '#/components/schemas/StationStatus'
+        includeAvailability:
+          type: boolean
+          default: true
+          description: Có đồng thời đẩy sự kiện `STATION_AVAILABILITY_CHANGED` kèm theo snapshot hồ sơ hay không.
+        batchSize:
+          type: integer
+          minimum: 50
+          maximum: 500
+          default: 200
+          description: Kích thước mỗi lô đọc và ghi vào bảng `outbox_events`.
+
+    StationSnapshotSyncResponse:
+      type: object
+      required: [syncId, stationsEnqueued, profileEventsEnqueued, availabilityEventsEnqueued, outboxDeliveryMode, requestedAt]
+      properties:
+        syncId:
+          type: string
+          format: uuid
+        stationsEnqueued:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 1460
+        profileEventsEnqueued:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 1460
+        availabilityEventsEnqueued:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 1460
+        outboxDeliveryMode:
+          type: string
+          enum: [TRANSACTIONAL_OUTBOX]
+        requestedAt:
+          type: string
+          format: date-time
+
+    StationProfileEventSourceAction:
+      type: string
+      enum: [CREATED, UPDATED, DEACTIVATED, SNAPSHOT_SYNC]
+
+    StationAvailabilityEventSourceAction:
+      type: string
+      enum: [AVAILABILITY_UPDATED, SNAPSHOT_SYNC]
+
+    StationEventPriceRule:
+      type: object
+      required: [priceType, amount, currency]
+      properties:
+        priceType:
+          $ref: '#/components/schemas/PriceType'
+        amount:
+          type: number
+          format: double
+          minimum: 0
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        startTime:
+          type: string
+          nullable: true
+        endTime:
+          type: string
+          nullable: true
+
+    StationEventOpeningPeriod:
+      type: object
+      required: [dayOfWeek, periodNumber, type]
+      properties:
+        dayOfWeek:
+          $ref: '#/components/schemas/DayOfWeek'
+        periodNumber:
+          type: integer
+          minimum: 1
+        type:
+          $ref: '#/components/schemas/OpeningPeriodType'
+        opensAt:
+          type: string
+          nullable: true
+        closesAt:
+          type: string
+          nullable: true
+
+    StationEventChargingCapability:
+      type: object
+      required: [capabilityId, currentType]
+      properties:
+        capabilityId:
+          type: string
+          format: uuid
+        connectorTypeCode:
+          type: string
+          nullable: true
+        currentType:
+          $ref: '#/components/schemas/CurrentType'
+        maxPowerKw:
+          type: number
+          format: double
+          nullable: true
+        totalPortCount:
+          type: integer
+          nullable: true
+        operationalPortCount:
+          type: integer
+          nullable: true
+
+    StationEventSwapCapability:
+      type: object
+      required: [capabilityId]
+      properties:
+        capabilityId:
+          type: string
+          format: uuid
+        compatibleBatteryType:
+          type: string
+          nullable: true
+        batteryCapacityKwh:
+          type: number
+          format: double
+          nullable: true
+        totalSlotCount:
+          type: integer
+          nullable: true
+        operationalSlotCount:
+          type: integer
+          nullable: true
+
+    StationEventServiceProfile:
+      type: object
+      required: [serviceId, operatorId, operatorName, serviceType, serviceStatus, chargingCapabilities, swapCapabilities, priceRules]
+      properties:
+        serviceId:
+          type: string
+          format: uuid
+        operatorId:
+          type: string
+          format: uuid
+        operatorName:
+          type: string
+        serviceType:
+          $ref: '#/components/schemas/ServiceType'
+        serviceStatus:
+          $ref: '#/components/schemas/ServiceStatus'
+        chargingCapabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/StationEventChargingCapability'
+        swapCapabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/StationEventSwapCapability'
+        priceRules:
+          type: array
+          items:
+            $ref: '#/components/schemas/StationEventPriceRule'
+
+    StationProfileChangedEvent:
+      type: object
+      description: Sự kiện Kafka trên topic `evroute.charging.station-profile.v1` (partition key = `stationId`).
+      required: [eventId, eventType, schemaVersion, occurredAt, stationId, sourceAction, name, address, status, timezone, coordinateConfidenceLow, serviceTypes, connectorTypeCodes, currentTypes, openingHoursKnown, openingPeriods, services, stationUpdatedAt]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum: [STATION_PROFILE_CHANGED]
+        schemaVersion:
+          type: integer
+          example: 1
+        occurredAt:
+          type: string
+          format: date-time
+        stationId:
+          type: string
+          format: uuid
+        sourceAction:
+          $ref: '#/components/schemas/StationProfileEventSourceAction'
+        name:
+          type: string
+        address:
+          type: string
+        status:
+          $ref: '#/components/schemas/StationStatus'
+        timezone:
+          type: string
+          example: Asia/Ho_Chi_Minh
+        location:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/GeoPoint'
+          nullable: true
+        coordinateConfidenceLow:
+          type: boolean
+          description: Bằng `true` nếu ghi chú trạm đánh dấu tọa độ độ tin cậy thấp (`coordinate_confidence=LOW`).
+        administrativeArea:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/AdministrativeAreaSummary'
+          nullable: true
+        serviceTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServiceType'
+        connectorTypeCodes:
+          type: array
+          items:
+            type: string
+        currentTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CurrentType'
+        maximumPowerKw:
+          type: number
+          format: double
+          nullable: true
+        openingHoursKnown:
+          type: boolean
+        openingPeriods:
+          type: array
+          description: Lịch hoạt động gốc để consumer tự đánh giá `openNow` theo `Clock` cục bộ.
+          items:
+            $ref: '#/components/schemas/StationEventOpeningPeriod'
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/StationEventServiceProfile'
+        stationUpdatedAt:
+          type: string
+          format: date-time
+
+    StationAvailabilityChangedEvent:
+      type: object
+      description: Sự kiện Kafka trên topic `evroute.charging.station-availability.v1` (partition key = `stationId`).
+      required: [eventId, eventType, schemaVersion, occurredAt, stationId, sourceAction, stationStatus, overallState, services]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum: [STATION_AVAILABILITY_CHANGED]
+        schemaVersion:
+          type: integer
+          example: 1
+        occurredAt:
+          type: string
+          format: date-time
+        stationId:
+          type: string
+          format: uuid
+        sourceAction:
+          $ref: '#/components/schemas/StationAvailabilityEventSourceAction'
+        stationStatus:
+          $ref: '#/components/schemas/StationStatus'
+        overallState:
+          $ref: '#/components/schemas/AvailabilityState'
+        totalOperationalPorts:
+          type: integer
+          minimum: 0
+          nullable: true
+        totalAvailablePorts:
+          type: integer
+          minimum: 0
+          nullable: true
+        totalOperationalSwapSlots:
+          type: integer
+          minimum: 0
+          nullable: true
+        totalReadyBatteries:
+          type: integer
+          minimum: 0
+          nullable: true
+        latestObservedAt:
+          type: string
+          format: date-time
+          nullable: true
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServiceAvailability'
 
     ValidationError:
       type: object
@@ -1554,3 +2412,48 @@ components:
           totalPages: 73
           first: true
           last: false
+
+    CreateStationRequestExample:
+      summary: Tạo mới trạm sạc ô tô kèm giờ mở cửa và giá điện
+      value:
+        name: Trạm sạc nhanh VinFast Mỹ Đình
+        address: Số 1 Lê Đức Thọ, Nam Từ Liêm, Hà Nội
+        location:
+          latitude: 21.028915
+          longitude: 105.768112
+        administrativeAreaId: 9
+        timezone: Asia/Ho_Chi_Minh
+        phoneNumber: '1900232389'
+        status: ACTIVE
+        openingHours:
+          - dayOfWeek: MONDAY
+            periods:
+              - periodNumber: 1
+                type: OPEN_24_HOURS
+        services:
+          - operatorId: ec6a61f3-4924-4a3d-9230-e4ea6415d979
+            serviceType: CAR_CHARGING
+            status: OPERATIONAL
+            chargingCapabilities:
+              - connectorTypeCode: CCS2
+                currentType: DC
+                maxPowerKw: 60
+                totalChargerCount: 2
+                operationalChargerCount: 2
+                totalPortCount: 4
+                operationalPortCount: 4
+                availablePortCount: 3
+            prices:
+              - priceType: PER_KWH
+                amount: 3858
+                currency: VND
+                description: Giá sạc công cộng tiêu chuẩn
+
+    UpdateAvailabilityRequestExample:
+      summary: Cập nhật số cổng sạc trống quan sát được
+      value:
+        observedAt: '2026-12-10T10:30:00Z'
+        charging:
+          - capabilityId: 2a5c3d1e-7a4b-4b11-9d2f-10c3e4567890
+            operationalPortCount: 4
+            availablePortCount: 2
