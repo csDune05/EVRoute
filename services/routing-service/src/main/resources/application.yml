@@ -1,0 +1,72 @@
+server:
+  port: ${SERVER_PORT:5002}
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: routing-service
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/evroute_routing}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP:routing-service-station-sync}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: manual
+      auto-startup: ${KAFKA_CONSUMER_ENABLED:false}
+
+evroute:
+  routing:
+    availability-freshness-ttl: ${AVAILABILITY_FRESHNESS_TTL:PT15M}
+    snap-max-distance-meters: ${ROUTING_SNAP_MAX_DISTANCE_METERS:2000}
+    bbox-initial-buffer-degrees: ${ROUTING_BBOX_INITIAL_BUFFER_DEGREES:0.015}
+    bbox-fallback-buffer-degrees: ${ROUTING_BBOX_FALLBACK_BUFFER_DEGREES:0.04}
+    default-max-candidates: 60
+    cors:
+      allowed-origins:
+        - ${CORS_ALLOWED_ORIGIN_FRONTEND:http://localhost:3000}
+        - ${CORS_ALLOWED_ORIGIN_GATEWAY:http://localhost:8080}
+    kafka:
+      station-profile-topic: ${KAFKA_TOPIC_STATION_PROFILE:evroute.charging.station-profile.v1}
+      station-availability-topic: ${KAFKA_TOPIC_STATION_AVAILABILITY:evroute.charging.station-availability.v1}
+
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"
+  level:
+    com.evroute.routing: ${LOG_LEVEL:INFO}
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+    try-it-out-enabled: true
+    display-request-duration: true
+  paths-to-match: /api/**
