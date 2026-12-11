@@ -1,227 +1,211 @@
-# System Architecture
+# EVRoute — System Architecture
 
-> This document is completed **after** the Analysis and Design phase.
-> Choose **one** analysis approach and complete it first:
-> - [Analysis and Design — Step-by-Step Action](analysis-and-design.md)
-> - [Analysis and Design — DDD](analysis-and-design-ddd.md)
->
-> Both approaches produce the same inputs for this document: **Service Candidates**, **Service Composition**, and **Non-Functional Requirements**.
+This document defines the concrete runtime architecture of **EVRoute** — an electric-vehicle (EV) charging infrastructure and battery-aware routing platform built with **Java 21**, **Spring Boot 4.2**, **PostgreSQL / PostGIS / pgRouting**, and **Apache Kafka (KRaft)**.
 
 **References:**
 1. *Service-Oriented Architecture: Analysis and Design for Services and Microservices* — Thomas Erl (2nd Edition)
 2. *Microservices Patterns: With Examples in Java* — Chris Richardson
-3. *Bài tập — Phát triển phần mềm hướng dịch vụ* — Hung Dang (available in Vietnamese)
-
----
-
-### How this document connects to Analysis & Design
-
-```
-┌─────────────────────────────────────────────────────┐
-│         Analysis & Design (choose one)              │
-│                                                     │
-│  Step-by-Step Action        DDD                     │
-│  Part 1: Analysis Prep     Part 1: Domain Discovery │
-│  Part 2: Decompose →       Part 2: Strategic DDD →  │
-│    Service Candidates        Bounded Contexts       │
-│  Part 3: Service Design    Part 3: Service Design   │
-│    (contract + logic)        (contract + logic)     │
-└────────────────┬────────────────────────────────────┘
-                 │ inputs: service list, NFRs,
-                 │         service contracts (API specs)
-                 ▼
-┌─────────────────────────────────────────────────────┐
-│         Architecture (this document)                │
-│                                                     │
-│  1. Pattern Selection                               │
-│  2. System Components (tech stack, ports)           │
-│  3. Communication Matrix                            │
-│  4. Architecture Diagram                            │
-│  5. Deployment                                      │
-└─────────────────────────────────────────────────────┘
-```
-
-> 💡 **What you need before starting:** your completed service list from Part 2 (service candidates and their responsibilities) and your service contracts from Part 3 (API endpoints). This document turns those logical designs into a concrete, deployable system architecture.
+3. *Clean Architecture: A Craftsman's Guide to Software Structure and Design* — Robert C. Martin
 
 ---
 
 ## 1. Pattern Selection
 
-> **How to fill in this table:** Pattern choices must be traceable back to your analysis. Use the following inputs:
-> - **NFRs (Part 1.3)** of your analysis document — e.g., "High Availability" → Circuit Breaker; "Independent Scalability" → Database per Service
-> - **Service composition (Step-by-Step 2.8 or DDD 2.6–2.7)** — e.g., a long-running cross-service transaction → Saga; loose coupling between contexts → Event-driven
-> - **Communication style from Part 3** — e.g., async notification requirements → Message Queue; read/write performance separation → CQRS
->
-> Leave "Derived from" blank only if the pattern is selected for a reason not covered in the analysis (explain in Justification).
-
-| Pattern | Selected? | Derived from (Analysis Step) | Business/Technical Justification |
-|---------|-----------|------------------------------|----------------------------------|
-| API Gateway | | | |
-| Database per Service | | | |
-| Shared Database | | | |
-| Saga | | | |
-| Event-driven / Message Queue | | | |
-| CQRS | | | |
-| Circuit Breaker | | | |
-| Service Registry / Discovery | | | |
-| Other: ___ | | | |
-
-> Reference: *Microservices Patterns* — Chris Richardson, chapters on decomposition, data management, and communication patterns.
+| Pattern | Selected? | Derived from | Business / Technical Justification |
+|---------|-----------|--------------|------------------------------------|
+| **API Gateway** | Yes | Single Entry Point, Security Isolation, Unified CORS & Observability | Exposes a single external HTTP port (`8080`), routes `/charging-infrastructure/**` and `/routing/**` to internal microservices, blocks `/internal/**` from public access, injects/propagates `X-Trace-Id`, and centralizes CORS policy. |
+| **Database per Service** | Yes | Independent Evolvability & Workload Isolation | `charging-infrastructure-service` owns `evroute_charging_infrastructure` (PostGIS catalog & availability), while `routing-service` owns `evroute_routing` (PostGIS + pgRouting road graph & local read-model). No service queries another service's database directly. |
+| **Shared Database** | No | Rejected (violates loose coupling) | Road-graph topology (`580k+` nodes, `703k+` edges) and charging station catalogs have distinct schemas, indexing strategies, and scaling characteristics. |
+| **Event-Driven / Message Broker** | Yes | Loose Coupling & Asynchronous Data Replication | Apache Kafka (KRaft mode, zero ZooKeeper) decouples `charging-infrastructure-service` writes from `routing-service` reads via versioned domain event topics (`evroute.charging.station-profile.v1`, `evroute.charging.station-availability.v1`). |
+| **Transactional Outbox** | Yes | Reliable Event Delivery (At-Least-Once) | `charging-infrastructure-service` persists domain state and outbox events (`public.outbox_events`) in the same local DB transaction. An out-of-transaction relay publishes to Kafka with exponential backoff, preventing dual-write inconsistency and never holding DB locks across network I/O. |
+| **CQRS (Materialized Read-Model)** | Yes | Low-Latency Multi-Criteria EV Routing (Zero Runtime HTTP Fan-Out) | `routing-service` consumes Kafka events into its own `routing.station_read_model` table and pre-snaps each station to road-graph nodes (`car_node_id`, `motorcycle_node_id`). Online routing queries (`to-best-station`, `plan-trip`) execute locally against PostGIS + pgRouting with zero synchronous calls to `charging-infrastructure-service`. |
+| **Clean Architecture (Ports & Adapters)** | Yes | Domain Purity & Maintainability | Every microservice separates `common`, `domain`, `application`, `infrastructure`, and `presentation`. `domain` and `common` stay 100% pure Java (zero Spring/JPA/Jackson/Kafka dependencies), enforced automatically by ArchUnit tests. |
+| **Saga** | No (current scope) | No multi-service distributed write transaction yet | Current write flows stay inside `charging-infrastructure-service` and replicate asynchronously. Saga will be evaluated when booking/reservation or payment services are introduced. |
+| **Circuit Breaker** | Not required on hot path | Async CQRS removes synchronous inter-service routing dependency | Because `routing-service` reads from its local read-model instead of calling `charging-infrastructure-service` over HTTP, a charging-service outage does not cascade to route calculation. Gateway timeouts (`3s` connect / `10s` read) protect edge traffic. |
+| **Service Registry / Discovery** | No (current scope) | Docker Compose internal DNS suffices | Docker bridge network (`evroute-net`) resolves service hostnames (`charging-infrastructure-service`, `routing-service`, `kafka`) natively without extra infrastructure overhead. |
 
 ---
 
 ## 2. System Components
 
-| Component     | Responsibility | Tech Stack      | Port  |
-|---------------|----------------|-----------------|-------|
-| **Frontend**  |                | *(your choice)* | 3000  |
-| **Gateway**   |                | *(your choice)* | 8080  |
-| **Service A** |                | *(your choice)* | 5001  |
-| **Service B** |                | *(your choice)* | 5002  |
-| **Database**  |                | *(your choice)* | 5432  |
+| Component | Responsibility | Tech Stack | Port | Exposure |
+|-----------|----------------|------------|------|----------|
+| **Frontend Client** *(planned)* | Web / mobile EV map UI, station discovery, multi-criteria routing, trip planning | React / Vite (or Mobile) | `3000` / `5173` | Client-side |
+| **API Gateway (`gateway`)** | Single public HTTP entry point, path-prefix routing, CORS, `X-Trace-Id` propagation, `/internal/**` isolation, Swagger UI proxy | Java 21, Spring Boot 4.2, Spring Cloud Gateway Server WebMVC | `8080` | Public (`host:8080`) |
+| **Charging Infrastructure Service** | Authoritative station catalog, connectors, swap cabinets, pricing, availability, statistics, admin CRUD, transactional outbox relay, internal snapshot sync | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, PostGIS, Spring Kafka | `5001` | Internal (`evroute-net` only) |
+| **Routing Service** | Road-graph routing (`CAR`, `MOTORCYCLE`), `pgr_bdDijkstra`, `1-to-Many pgr_dijkstraCost`, dynamic weighted multi-criteria station ranking, EV battery trip planning, Kafka read-model consumer | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, PostGIS, pgRouting 4.0, Spring Kafka | `5002` | Internal (`evroute-net` only) |
+| **Apache Kafka (KRaft)** | Asynchronous event backbone carrying station profile (compacted) and availability (3-day retention) streams | Apache Kafka `3.9.0` (KRaft, no ZooKeeper) | `29092` (internal) / `9092` (host dev) | Internal + dev localhost |
+| **Kafka UI** *(optional `tools` profile)* | Inspect topics, partitions, consumer-group lag, and message payloads during development | `provectuslabs/kafka-ui` | `8090` | Local dev (`--profile tools`) |
+| **Charging DB (`evroute_charging_infrastructure`)** | Stores stations, services, connectors, swap capabilities, prices, opening hours, administrative areas, and `public.outbox_events` | PostgreSQL 18 + PostGIS 3.6 | `5432` | Private DB |
+| **Routing DB (`evroute_routing`)** | Stores `routing.vehicle_profile`, `routing.road_node` (`580k+`), `routing.road_edge` (`703k+`), `routing.road_edge_profile` (`1.4M+`, `is_main_component`), and `routing.station_read_model` | PostgreSQL 18 + PostGIS 3.6 + pgRouting 4.0 | `5432` | Private DB |
 
 ---
 
 ## 3. Communication
 
-### Inter-service Communication Matrix
+### Inter-Service Communication Matrix
 
-> **How to fill in this table:**
->
-> Each cell describes **how** the row component talks to the column component. Use one of the values below — choose based on your Pattern Selection (Section 1) and your service contracts (`docs/api-specs/`):
->
-> | Value | Meaning | When to use |
-> |-------|---------|-------------|
-> | `REST` | Synchronous HTTP/JSON call | Default for Gateway → Service, Frontend → Gateway |
-> | `gRPC` | Synchronous binary RPC (Protocol Buffers) | Service-to-service calls where performance matters; requires `x-grpc` filled in `service-*.yaml` |
-> | `async/event` | Fire-and-forget via message broker (Kafka, RabbitMQ) | Cross-context notifications; requires `x-async-events` filled in `service-*.yaml` and Message Broker in diagram |
-> | `TCP` | Direct database protocol | Service → its own database only (never cross-service DB access) |
-> | `—` | No direct communication | Leave as `—`, do not leave blank |
->
-> **Rules:**
-> - A service should **only** connect to its **own** database (Database per Service pattern). If Service A and Service B share one database, mark it as `Shared DB` and justify in Section 1.
-> - Frontend should **never** call a service directly — all traffic goes through the Gateway.
-> - If two services need to exchange data, choose either `gRPC` (synchronous) or `async/event` (asynchronous) — not a direct database read across services.
->
-> **Example (food delivery domain):**
->
-> | From → To     | Order Service | Payment Service | Gateway | DB-Orders | DB-Payments |
-> |---------------|---------------|-----------------|---------|-----------|-------------|
-> | **Frontend**  | —             | —               | REST    | —         | — |
-> | **Gateway**   | REST          | REST            | —       | —         | — |
-> | **Order Svc** | —             | async/event     | —       | TCP       | — |
-> | **Payment Svc**| async/event  | —               | —       | —         | TCP |
+| Value | Meaning |
+|-------|---------|
+| `REST` | Synchronous HTTP/JSON (RFC 9457 `ProblemDetails` on errors, `X-Trace-Id` header) |
+| `async/event` | Asynchronous domain events via Apache Kafka (`x-async-events` in OpenAPI specs) |
+| `TCP` | Direct PostgreSQL JDBC connection (strictly service → its own database) |
+| `—` | No direct communication |
 
-### Your Communication Matrix
+| From \ To | API Gateway | Charging Service | Routing Service | Kafka Broker | Charging DB | Routing DB |
+|-----------|-------------|------------------|-----------------|--------------|-------------|------------|
+| **Frontend / Client** | `REST` | `—` | `—` | `—` | `—` | `—` |
+| **API Gateway** | `—` | `REST` | `REST` | `—` | `—` | `—` |
+| **Charging Service** | `—` | `—` | `—` | `async/event` (publish) | `TCP` | `—` |
+| **Routing Service** | `—` | `—` | `—` | `async/event` (consume) | `—` | `TCP` |
 
-> Replace the column/row headers with your actual service names from Section 2.
+**Communication invariants:**
+- External clients **never** call `:5001` or `:5002` directly in container deployments; all external traffic enters through API Gateway (`:8080`).
+- `/internal/**` endpoints (such as `POST /internal/v1/sync/stations/publish-all` for initial/recovery snapshot backfill) are **never** routed by the Gateway and are callable only inside the private network.
+- `routing-service` performs **zero** runtime HTTP calls to `charging-infrastructure-service` during route calculation.
 
-| From → To     | Service A | Service B | Gateway | Database |
-|---------------|-----------|-----------|---------|----------|
-| **Frontend**  |           |           |         |          |
-| **Gateway**   |           |           |         |          |
-| **Service A** |           |           |         |          |
-| **Service B** |           |           |         |          |
+### Gateway Route Table
+
+| Public Path (on `:8080`) | Target Upstream | Forwarded Path | Notes |
+|--------------------------|-----------------|----------------|-------|
+| `/charging-infrastructure/api/**` | `charging-infrastructure-service:5001` | `/api/**` | `StripPrefix=1`, centralized CORS |
+| `/charging-infrastructure/swagger-ui/**`, `/v3/api-docs/**` | `charging-infrastructure-service:5001` | `/swagger-ui/**`, `/v3/api-docs/**` | Rewritten with `X-Forwarded-Prefix` |
+| `/routing/api/**` | `routing-service:5002` | `/api/**` | `StripPrefix=1`, centralized CORS |
+| `/routing/swagger-ui/**`, `/v3/api-docs/**` | `routing-service:5002` | `/swagger-ui/**`, `/v3/api-docs/**` | Rewritten with `X-Forwarded-Prefix` |
+| `/internal/**` *(any prefix)* | *Blocked* | *404 Not Found* | Never exposed externally |
 
 ---
 
-## 4. Architecture Diagram
+## 4. Architecture Diagrams
 
-> These diagrams represent the **full deployment view** — showing every runtime component as it actually runs in production/Docker Compose. This is the completed picture that corresponds to the logical service map you drew in your analysis (Context Map in DDD 2.6, or Service Composition in Step-by-Step 2.8).
->
-> Update the diagrams below to match your actual components. Remove any components you are not using (e.g., remove the Message Broker block if you chose synchronous-only communication).
-
-### 4.1 System Context (C4 Level 1)
-
-Who uses the system and what external systems does it interact with?
+### 4.1 System Context
 
 ```mermaid
-C4Context
-    title System Context — [Your System Name]
+flowchart LR
+    driver["EV Driver\n(Web / Mobile App)"]
+    admin["Station / Operations Admin"]
 
-    Person(user, "End User", "Uses the system via a web browser or mobile app")
-    Person(admin, "Administrator", "Manages system configuration and monitors health")
+    subgraph evroute["EVRoute Platform"]
+        gateway["API Gateway (:8080)"]
+        charging["Charging Infrastructure Service (:5001)"]
+        routing["Routing Service (:5002)"]
+    end
 
-    System(system, "[Your System Name]", "Automates [your business process]")
+    osm["OSM Road Network Data\n(Offline Graph Import)"]
 
-    System_Ext(extPayment, "Payment Gateway", "Processes payments (e.g., Stripe, VNPay)")
-    System_Ext(extEmail, "Email / SMS Provider", "Sends notifications (e.g., SendGrid, Twilio)")
-
-    Rel(user, system, "Uses", "HTTPS")
-    Rel(admin, system, "Monitors / configures", "HTTPS")
-    Rel(system, extPayment, "Processes payment via", "HTTPS/REST")
-    Rel(system, extEmail, "Sends notifications via", "HTTPS/REST")
+    driver -->|"HTTPS / REST\nSearch stations, route, plan EV trip"| gateway
+    admin -->|"HTTPS / REST\nManage stations & availability"| gateway
+    gateway -->|"HTTP / REST"| charging
+    gateway -->|"HTTP / REST"| routing
+    osm -.->|"Offline SQL / Graph Build"| routing
 ```
 
-> 💡 Remove or replace `extPayment` and `extEmail` with your actual external systems. If there are none, remove those lines.
-
-### 4.2 Container Diagram (C4 Level 2) — Full Deployment View
-
-All runtime containers and how they communicate. This is the **primary architecture diagram**.
+### 4.2 Container & Deployment View (Docker Compose `evroute-net`)
 
 ```mermaid
-C4Container
-    title Container Diagram — [Your System Name]
+flowchart TB
+    client["Browser / Mobile / Swagger UI"]
 
-    Person(user, "End User")
+    subgraph docker["Docker Network: evroute-net"]
+        gw["API Gateway\nSpring Cloud Gateway WebMVC\nHost :8080 -> Container :8080"]
 
-    Container_Boundary(sys, "Your System") {
-        Container(fe, "Frontend", "React / Vue / plain HTML", "Serves the UI. Port 3000")
-        Container(gw, "API Gateway", "Nginx / Node / Traefik", "Single entry point — routes requests, handles auth. Port 8080")
+        cs["Charging Infrastructure Service\nSpring Boot 4.2 (Internal :5001)\nOutbox Relay + REST API"]
 
-        Container(sa, "Service A", "Python / Node / Java / ...", "Handles [Bounded Context A / Entity A]. Port 5001")
-        Container(sb, "Service B", "Python / Node / Java / ...", "Handles [Bounded Context B / Entity B]. Port 5002")
+        rs["Routing Service\nSpring Boot 4.2 (Internal :5002)\npgRouting + Multi-Criteria Scorer\n+ Kafka Read-Model Consumer"]
 
-        ContainerDb(dba, "Database A", "PostgreSQL / MongoDB / ...", "Stores data for Service A. Port 5432")
-        ContainerDb(dbb, "Database B", "PostgreSQL / MongoDB / ...", "Stores data for Service B. Port 5433")
+        kafka["Apache Kafka 3.9.0 (KRaft)\nInternal kafka:29092\nTopics:\n- evroute.charging.station-profile.v1\n- evroute.charging.station-availability.v1"]
 
-        %% Uncomment if you are using a Service Registry:
-        %% Container(registry, "Service Registry", "Consul / Eureka", "Service discovery and health tracking. Port 8500")
+        kui["Kafka UI (Optional tools profile)\nHost :8090"]
+    end
 
-        %% Uncomment if you are using a Message Broker:
-        %% Container(broker, "Message Broker", "Kafka / RabbitMQ", "Async event bus between services. Port 9092")
-    }
+    subgraph pg["PostgreSQL 18 Server (Database per Service)"]
+        db_cs[("evroute_charging_infrastructure\nPostGIS 3.6\nstations, capabilities, prices,\noutbox_events")]
+        db_rs[("evroute_routing\nPostGIS 3.6 + pgRouting 4.0\nroad_node, road_edge, road_edge_profile,\nstation_read_model")]
+    end
 
-    Rel(user, fe, "Uses", "HTTPS")
-    Rel(fe, gw, "API calls", "HTTP/REST")
-    Rel(gw, sa, "Routes to", "HTTP/REST")
-    Rel(gw, sb, "Routes to", "HTTP/REST")
-    Rel(sa, dba, "Reads/Writes", "TCP")
-    Rel(sb, dbb, "Reads/Writes", "TCP")
+    client -->|"HTTP / REST + X-Trace-Id"| gw
+    gw -->|"/charging-infrastructure/api/**"| cs
+    gw -->|"/routing/api/**"| rs
 
-    %% Uncomment and adjust for async communication:
-    %% Rel(sa, broker, "Publishes events", "TCP")
-    %% Rel(broker, sb, "Delivers events", "TCP")
+    cs -->|"JDBC / TCP (Read & Write)"| db_cs
+    rs -->|"JDBC / TCP (Graph & Read-Model)"| db_rs
 
-    %% Uncomment for gRPC inter-service:
-    %% Rel(sa, sb, "Calls", "gRPC")
+    cs -->|"Outbox Relay -> Publish\nKey = stationId"| kafka
+    kafka -->|"Consumer Group:\nrouting-service-station-sync"| rs
+    kui -.->|"Inspect (dev)"| kafka
 ```
 
-> 💡 **How to adapt this diagram:**
-> - Replace placeholder names with your actual service names from your analysis.
-> - Uncomment the Message Broker block if you selected Event-driven pattern in Section 1.
-> - Uncomment the Service Registry block if you selected Service Registry/Discovery in Section 1.
-> - Change `HTTP/REST` to `gRPC` on any inter-service edge where you use gRPC (see `docs/api-specs/grpc-spec-guide.md`).
-> - Add more `Container` or `ContainerDb` blocks for additional services or databases.
+### 4.3 Event-Driven CQRS Sync & Zero-HTTP Online Routing Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Admin as Admin / Telemetry
+    participant GW as API Gateway (:8080)
+    participant CS as Charging Service (:5001)
+    participant CSDB as evroute_charging_infrastructure
+    participant Kafka as Kafka (KRaft)
+    participant RS as Routing Service (:5002)
+    participant RSDB as evroute_routing
+
+    rect rgb(240, 248, 255)
+        Note over Admin,RSDB: Asynchronous Write & Read-Model Synchronization
+        Admin->>GW: PATCH /charging-infrastructure/api/v1/admin/stations/{id}/availability
+        GW->>CS: Forward request + X-Trace-Id
+        CS->>CSDB: BEGIN TX: update availability + INSERT outbox_events -> COMMIT
+        CS-->>Admin: 200 OK (updated availability)
+        CS->>CSDB: OutboxKafkaRelay polls PENDING rows (no TX across network)
+        CS->>Kafka: Produce station-availability.v1 (key = stationId)
+        CS->>CSDB: Mark outbox row PUBLISHED
+        Kafka-->>RS: Deliver event to group routing-service-station-sync
+        RS->>RSDB: Idempotent & monotonic upsert into routing.station_read_model\n(+ GiST KNN pre-snap car_node_id / motorcycle_node_id on profile changes)
+    end
+
+    rect rgb(245, 255, 245)
+        Note over Admin,RSDB: Online Routing (Zero HTTP Calls to Charging Service)
+        Admin->>GW: POST /routing/api/v1/routes/to-best-station
+        GW->>RS: Forward request + X-Trace-Id
+        RS->>RSDB: 1) GiST KNN snap origin -> road node (is_main_component = true)
+        RS->>RSDB: 2) Filter eligible stations from routing.station_read_model
+        RS->>RSDB: 3) 1-to-Many pgr_dijkstraCost (origin -> candidate station nodes)
+        RS->>RS: 4) MultiCriteriaStationScorer (normalized weights + UNKNOWN handling)
+        RS->>RSDB: 5) Fetch route geometry for top-K ranked stations
+        RS-->>Admin: 200 OK (recommendations + scoreBreakdown + GeoJSON)
+    end
+```
 
 ---
 
 ## 5. Deployment
 
-- All services containerized with Docker
-- Orchestrated via Docker Compose
-- Single command: `docker compose up --build`
+### Local Containerized Deployment (`docker-compose.yml`)
 
-> 💡 **Service communication inside Docker Compose:** Use Docker Compose service names as hostnames (e.g., `http://service-a:5001`), not `localhost`. The Gateway handles all inbound external traffic on port 8080.
+1. Copy `.env.example` to `.env` at the repository root and configure database credentials (`CHARGING_DB_PASSWORD`, `ROUTING_DB_PASSWORD`).
+2. Start core infrastructure and services:
+   ```bash
+   docker compose up --build -d
+   ```
+3. *(Optional)* Start Kafka UI (`http://localhost:8090`) for topic inspection:
+   ```bash
+   docker compose --profile tools up -d
+   ```
+4. Access APIs and interactive Swagger documentation exclusively via the API Gateway (`http://localhost:8080`):
+   - Charging Swagger UI: `http://localhost:8080/charging-infrastructure/swagger-ui/index.html`
+   - Routing Swagger UI: `http://localhost:8080/routing/swagger-ui/index.html`
+   - Gateway Health: `http://localhost:8080/health`
+
+**Operational Notes:**
+- Inside `evroute-net`, containers communicate via Compose service DNS names (`charging-infrastructure-service:5001`, `routing-service:5002`, `kafka:29092`), never `localhost`.
+- Both backend microservices expose only internal Docker ports (`expose`) without publishing host ports, guaranteeing that external traffic cannot bypass the API Gateway.
+- Database migrations are stored versioned under each service's `src/main/resources/db/migration/` directory.
 
 ---
 
-## API Specification Formats
+## 6. API & Async Event Specifications
 
-Depending on your communication style, use the appropriate specification format:
+Each service's REST contract and Kafka event contract (`x-async-events`) are maintained as the single source of truth under `docs/api-specs/`:
 
-| Communication Style | Format | Location |
-|---------------------|--------|----------|
-| Synchronous REST (HTTP) | OpenAPI 3.0 YAML | `docs/api-specs/service-*.yaml` |
-| gRPC (binary, high-performance sync) | Protocol Buffers `.proto` | See [`docs/api-specs/grpc-spec-guide.md`](api-specs/grpc-spec-guide.md) |
-| Async / Message Broker (Kafka, RabbitMQ) | AsyncAPI 2.x YAML | See [`docs/api-specs/async-spec-guide.md`](api-specs/async-spec-guide.md) |
+| Service | Specification File | Highlights |
+|---------|--------------------|------------|
+| **Charging Infrastructure Service** | [`docs/api-specs/charging-infrastructure-service.yaml`](api-specs/charging-infrastructure-service.yaml) | 15 REST endpoints (discovery, map pins, nearby PostGIS, detail, availability, statistics, admin CRUD, internal snapshot sync) + Kafka producer schemas (`station-profile.v1`, `station-availability.v1`) |
+| **Routing Service** | [`docs/api-specs/routing-service.yaml`](api-specs/routing-service.yaml) | 5 REST endpoints (`health`, `vehicle-profiles`, `routes/point-to-point`, `routes/to-best-station`, `routes/plan-trip`) + Kafka consumer contract (`routing-service-station-sync`) |

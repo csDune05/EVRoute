@@ -1,120 +1,1224 @@
-# =======================================================================
-# Service B — Complete Service Contract
-# =======================================================================
-#
-# This file is the SINGLE SOURCE OF TRUTH for Service B's interface.
-# Same structure as service-a.yaml — three sections:
-#
-#   SECTION 1 — REST/HTTP  (OpenAPI 3.0 standard paths)
-#   SECTION 2 — gRPC       (x-grpc extension)
-#   SECTION 3 — Async      (x-async-events extension)
-#
-# See service-a.yaml for the full explanation of why gRPC and async
-# use x-* extensions rather than native OpenAPI fields.
-# =======================================================================
-
 openapi: 3.0.3
 
 info:
-  title: Service B — [Your Service Name]
-  description: |
-    Replace with your actual service name and a one-sentence description
-    of what this service is responsible for (its Bounded Context or entity).
+  title: EVRoute Routing & EV Trip Planning API
   version: 1.0.0
+  description: |
+    API REST và hợp đồng tiêu thụ sự kiện bất đồng bộ (Kafka Consumer) cho Routing Service (EVRoute).
+
+    Service chịu trách nhiệm:
+    - **Định tuyến trên mạng đường thực tế (pgRouting 4.0 + PostGIS 3.6):** tính tuyến đường theo hồ sơ phương tiện
+      (`CAR`, `MOTORCYCLE`) trên cụm liên thông chính (`is_main_component = true`), hỗ trợ hai mục tiêu
+      `FASTEST` (nhanh nhất) và `SHORTEST` (ngắn nhất).
+    - **Định tuyến tới trạm sạc / đổi pin tối ưu đa tiêu chí (`/routes/to-best-station`):** kết hợp
+      `1-to-Many pgr_dijkstraCost` với mô hình chấm điểm động có trọng số trên 5 tiêu chí
+      (`distance`, `travelTime`, `price`, `power`, `availability`) thông qua `priorityPreset` hoặc `weights` tùy chỉnh.
+    - **Lập kế hoạch hành trình EV có tính pin (`/routes/plan-trip`):** ước lượng tiêu hao năng lượng theo lộ trình,
+      tự động phát hiện khi pin không đủ đến đích và chèn điểm dừng sạc/đổi pin dọc hành lang tuyến tối ưu.
+    - **CQRS Read-Model cục bộ (0 gọi HTTP lúc chạy):** duy trì bảng `routing.station_read_model` thông qua
+      Kafka Consumer lắng nghe `charging-infrastructure-service`, pre-snap sẵn tọa độ trạm vào
+      `car_node_id` và `motorcycle_node_id`.
+
+    Quy ước dữ liệu & tính minh bạch:
+    - Mọi tọa độ tuân thủ **WGS84 (`EPSG:4326`)**: JSON dùng `{latitude, longitude}`, GeoJSON `LineString`
+      dùng chuẩn `[longitude, latitude]`.
+    - Giá trị chưa biết (giá, công suất, số cổng trống) luôn giữ là `null` / `UNKNOWN`, không bịa thành `0`.
+      Trong chấm điểm đa tiêu chí, tiêu chí thiếu dữ liệu nhận điểm trung tính có ghi rõ `dataStatus = UNKNOWN`
+      trong `scoreBreakdown`.
+    - Thời gian di chuyển (`durationSeconds`) được tính từ chiều dài cạnh và tốc độ thực của hồ sơ phương tiện,
+      tách biệt với `cost_multiplier` nội bộ dùng để tránh hẻm nhỏ/đường khó đi.
+    - Mọi lỗi trả chuẩn **RFC 9457 (`application/problem+json`)** kèm `code`, `traceId` và `errors[]`.
+  contact:
+    name: EVRoute Team
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
 
 servers:
-  - url: http://localhost:5002
-    description: Local development (direct)
-  - url: http://localhost:8080/service-b
-    description: Local development (via API Gateway)
+  - url: http://localhost:5002/api/v1
+    description: Môi trường local - truy cập trực tiếp routing-service
+  - url: http://localhost:8080/routing/api/v1
+    description: Môi trường local - truy cập qua API Gateway
 
-# =======================================================================
-# SECTION 1 — REST / HTTP endpoints (OpenAPI 3.0 standard)
-# =======================================================================
+tags:
+  - name: Operations
+    description: Kiểm tra trạng thái hoạt động và kết nối cơ sở dữ liệu đồ thị của service.
+  - name: Vehicle Profiles
+    description: Danh mục hồ sơ phương tiện được hỗ trợ trên đồ thị mạng đường.
+  - name: Routing
+    description: Tính tuyến đường điểm-tới-điểm, tìm tuyến tới trạm tốt nhất đa tiêu chí và lập hành trình EV.
+
+security: []
 
 paths:
   /health:
     get:
-      summary: Health check
-      description: Required by all services. Returns {"status":"ok"} when the service is running.
-      operationId: healthCheck
+      tags: [Operations]
+      summary: Kiểm tra trạng thái service
+      description: |
+        Trả về `status = "ok"` khi `routing-service` và kết nối PostgreSQL/PostGIS/pgRouting (`evroute_routing`)
+        đang hoạt động bình thường. Service đồng thời cung cấp alias `GET /health` phục vụ container healthcheck.
+      operationId: getHealth
       responses:
         '200':
-          description: Service is healthy
+          description: Service sẵn sàng nhận request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+                service: routing-service
+                timestamp: '2026-12-11T10:15:30Z'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
-  # ── Add your REST endpoints below ─────────────────────────────────────
-  # Follow the same pattern as service-a.yaml.
+  /vehicle-profiles:
+    get:
+      tags: [Vehicle Profiles]
+      summary: Lấy danh sách hồ sơ phương tiện định tuyến
+      description: |
+        Trả về các hồ sơ phương tiện đang hoạt động trong `routing.vehicle_profile`
+        (`CAR`, `MOTORCYCLE`) kèm mô tả ngắn để frontend hiển thị bộ chọn phương tiện.
+      operationId: listVehicleProfiles
+      responses:
+        '200':
+          description: Danh sách hồ sơ phương tiện đang hoạt động.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VehicleProfileResponse'
+              example:
+                - id: 1
+                  code: CAR
+                  name: Ô tô
+                  active: true
+                - id: 2
+                  code: MOTORCYCLE
+                  name: Xe máy
+                  active: true
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 
-# =======================================================================
-# SECTION 2 — gRPC interface  (x-grpc extension)
-# =======================================================================
-# Delete this block if Service B does not expose a gRPC endpoint.
+  /routes/point-to-point:
+    post:
+      tags: [Routing]
+      summary: Tính tuyến đường điểm-tới-điểm trên đồ thị mạng đường
+      description: |
+        Tìm tuyến đường tối ưu giữa `origin` và `destination` theo hồ sơ phương tiện (`CAR` hoặc `MOTORCYCLE`)
+        và mục tiêu (`FASTEST` hoặc `SHORTEST`) bằng `pgRouting` (`pgr_bdDijkstra`) trên đồ thị cắt theo BBox
+        và lọc cụm liên thông chính (`is_main_component = true`).
+
+        Quy tắc xử lý:
+        - Tự động snap `origin` và `destination` tới nút đường gần nhất thuộc cụm liên thông chính của hồ sơ xe
+          (bán kính snap tối đa cấu hình mặc định `1000 m`).
+        - Cắt subgraph bằng BBox có vùng đệm mở rộng hai mức (`0.015°` → fallback `0.04°`) để giữ độ trễ thấp.
+      operationId: calculatePointToPointRoute
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PointToPointRouteRequest'
+            examples:
+              carFastestHanoi:
+                $ref: '#/components/examples/PointToPointRequestExample'
+      responses:
+        '200':
+          description: Tuyến đường tìm được kèm khoảng cách, ETA và hình học GeoJSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointToPointRouteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/RouteNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /routes/to-best-station:
+    post:
+      tags: [Routing]
+      summary: Tìm và xếp hạng tuyến đường tới các trạm sạc / đổi pin tối ưu đa tiêu chí
+      description: |
+        Tìm các trạm ứng viên từ bản sao cục bộ `routing.station_read_model` (0 gọi HTTP sang
+        `charging-infrastructure-service`), chạy **`1-to-Many pgr_dijkstraCost`** trong 1 lượt duyệt đồ thị
+        để lấy khoảng cách và thời gian di chuyển thực tế tới tất cả ứng viên, sau đó chấm điểm tổng hợp
+        có trọng số động và trả về Top `limit` trạm kèm hình học tuyến đường.
+
+        Cơ chế trọng số động:
+        - Người dùng có thể chọn nhanh một `priorityPreset` (`BALANCED`, `NEAREST`, `FASTEST_ARRIVAL`,
+          `CHEAPEST`, `HIGHEST_POWER`, `MOST_AVAILABLE`) hoặc truyền `weights` tùy chỉnh (`priorityPreset = CUSTOM`).
+        - Hệ thống tự chuẩn hóa các trọng số để tổng luôn bằng `1.0` và trả lại `effectiveWeights` + `scoreBreakdown`
+          chi tiết từng tiêu chí để giao diện giải thích minh bạch lý do xếp hạng.
+        - Trạm có trạng thái `openNow` và `effectivePrice` được đánh giá cục bộ theo `Clock` tại thời điểm gọi.
+      operationId: findRouteToBestStation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BestStationRouteRequest'
+            examples:
+              balancedCarCharging:
+                $ref: '#/components/examples/BestStationBalancedExample'
+              customWeightedFastAndAvailable:
+                $ref: '#/components/examples/BestStationCustomWeightsExample'
+      responses:
+        '200':
+          description: Danh sách Top trạm được xếp hạng kèm tuyến đường thực tế và giải thích điểm số.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BestStationRouteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/StationOrRouteNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /routes/plan-trip:
+    post:
+      tags: [Routing]
+      summary: Lập kế hoạch hành trình EV có tính dung lượng pin và điểm dừng sạc/đổi pin
+      description: |
+        Lập lộ trình từ `origin` tới `destination` có xét dung lượng pin (`batteryCapacityKwh`),
+        mức pin hiện tại (`currentSocPercent`), ngưỡng pin dự phòng tối thiểu (`minArrivalSocPercent`)
+        và mức tiêu hao năng lượng (`consumptionKwhPer100Km`).
+
+        Luồng xử lý:
+        1. Tính tuyến trực tiếp `origin → destination` và ước lượng năng lượng tiêu thụ.
+        2. Nếu `arrivalSocPercent >= minArrivalSocPercent`: trả về hành trình đi thẳng (`chargingRequired = false`).
+        3. Nếu không đủ pin đi thẳng: tìm tập trạm ứng viên nằm trong phạm vi pin còn lại và hành lang tuyến
+           (`corridorBufferMeters`), chấm điểm kết hợp **độ lệch tuyến (detour)** + **thời gian sạc ước tính**
+           + **tiêu chí người dùng (`ranking`)**, chèn tối đa `maxStops` điểm dừng và trả về đầy đủ các chặng (`legs`)
+           cùng chi tiết từng điểm dừng sạc (`chargingStops`).
+      operationId: planEvTrip
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvTripPlanRequest'
+            examples:
+              hanoiLowBatteryTrip:
+                $ref: '#/components/examples/EvTripPlanRequestExample'
+      responses:
+        '200':
+          description: Kế hoạch hành trình EV hoàn chỉnh gồm các chặng đi và các điểm dừng sạc (nếu cần).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvTripPlanResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/RouteNotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableTripPlan'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 
 x-grpc:
-  enabled: false   # Set to true and fill in if this service exposes gRPC
-
-  # service: [ServiceName]
-  #   rpcs:
-  #     - name: [MethodName]
-  #       description: ...
-  #       analysisRef: "DDD 2.3 command: ... / Step-by-Step 2.6 capability: ..."
-  #       request:
-  #         message: [RequestMessage]
-  #         fields:
-  #           - name: ..., type: ...
-  #       response:
-  #         message: [ResponseMessage]
-  #         fields:
-  #           - name: ..., type: ...
-  #       errors: [INVALID_ARGUMENT, NOT_FOUND, INTERNAL]
-
-# =======================================================================
-# SECTION 3 — Async / Event-driven  (x-async-events extension)
-# =======================================================================
-# Delete this block if Service B does not use a message broker.
+  enabled: false
+  reason: MVP sử dụng REST qua API Gateway và đồng bộ dữ liệu bất đồng bộ qua Apache Kafka (không gọi đồng bộ giữa các service).
 
 x-async-events:
-  enabled: false   # Set to true and fill in if this service uses a message broker
-
-  # broker: kafka
-  # brokerUrl: kafka:9092
-  #
-  # publishes:
-  #   - channel: [domain/event-name]
-  #     description: ...
-  #     analysisRef: "DDD 2.2 Domain Event: ..."
-  #     message:
-  #       name: [EventName]
-  #       fields:
-  #         - name: eventId,    type: string (uuid)
-  #         - name: occurredAt, type: string (ISO-8601 datetime)
-  #         # ... domain-specific fields
-  #
-  # consumes:
-  #   - channel: [domain/event-name]
-  #     description: ...
-  #     analysisRef: "DDD 2.2 Domain Event: ... (from [other-service])"
-  #     message:
-  #       name: [EventName]
-  #       fields:
-  #         - name: eventId,    type: string (uuid)
-  #         - name: occurredAt, type: string (ISO-8601 datetime)
-
-# =======================================================================
-# Shared Schemas
-# =======================================================================
+  enabled: true
+  broker:
+    type: Apache Kafka (KRaft)
+    bootstrapServersLocal: localhost:9092
+    bootstrapServersDocker: kafka:29092
+    serialization: application/json (UTF-8)
+  consumerGroup: routing-service-station-sync
+  readModelTable: routing.station_read_model
+  idempotencyPolicy: |
+    Mỗi sự kiện mang `eventId` (UUID) và `occurredAt` (UTC). Consumer bỏ qua sự kiện trùng `last_*_event_id`
+    hoặc đến muộn (`occurredAt < *_occurred_at` đã lưu) để bảo đảm tính đơn điệu và idempotent tuyệt đối.
+  channels:
+    evroute.charging.station-profile.v1:
+      operation: consume
+      producer: charging-infrastructure-service
+      summary: Nhận snapshot hồ sơ trạm (tạo mới, cập nhật, ngừng hoạt động hoặc bootstrap sync) và upsert `routing.station_read_model`.
+      processingRules:
+        - Chỉ chạy GiST KNN pre-snap `car_node_id` và `motorcycle_node_id` (lọc `ep.is_main_component = true`) khi trạm mới xuất hiện hoặc tọa độ thay đổi.
+        - Lưu nguyên `opening_periods_json` và `services_json` để đánh giá `openNow` và `effectivePrice` tại chỗ bằng `Clock`.
+      message:
+        name: StationProfileChangedEvent
+        contractRef: './charging-infrastructure-service.yaml#/components/schemas/StationProfileChangedEvent'
+    evroute.charging.station-availability.v1:
+      operation: consume
+      producer: charging-infrastructure-service
+      summary: Nhận cập nhật số cổng sạc trống / pin sẵn sàng và cập nhật nhẹ các cột availability trên `routing.station_read_model`.
+      processingRules:
+        - Tuyệt đối không snap lại tọa độ đồ thị đường khi nhận event availability.
+        - Giữ nguyên `NULL` khi số liệu chưa biết; không biến `NULL` thành `0`.
+      message:
+        name: StationAvailabilityChangedEvent
+        contractRef: './charging-infrastructure-service.yaml#/components/schemas/StationAvailabilityChangedEvent'
 
 components:
+  responses:
+    BadRequest:
+      description: Tham số hoặc nội dung JSON không hợp lệ.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://evroute.vn/problems/invalid-request
+            title: Yêu cầu không hợp lệ
+            status: 400
+            detail: 'origin.latitude: phải nằm trong khoảng [-90, 90]'
+            instance: /api/v1/routes/point-to-point
+            code: INVALID_REQUEST
+            traceId: 9a7f3c2e1b4d8e01
+            errors:
+              - field: origin.latitude
+                message: phải nằm trong khoảng [-90, 90]
+
+    RouteNotFound:
+      description: Không tìm thấy nút đường hợp lệ trong bán kính snap hoặc không có tuyến nối hai điểm.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://evroute.vn/problems/route-not-found
+            title: Không tìm thấy tuyến đường
+            status: 404
+            detail: Không tìm thấy tuyến đường khả dụng giữa điểm xuất phát và điểm đích cho hồ sơ phương tiện đã chọn.
+            instance: /api/v1/routes/point-to-point
+            code: ROUTE_NOT_FOUND
+            traceId: 9a7f3c2e1b4d8e02
+
+    StationOrRouteNotFound:
+      description: Không có trạm phù hợp điều kiện lọc hoặc không thể định tuyến tới bất kỳ trạm ứng viên nào.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://evroute.vn/problems/no-suitable-station-found
+            title: Không tìm thấy trạm phù hợp
+            status: 404
+            detail: Không tìm thấy trạm sạc/đổi pin phù hợp bộ lọc trong bán kính tìm kiếm.
+            instance: /api/v1/routes/to-best-station
+            code: NO_SUITABLE_STATION_FOUND
+            traceId: 9a7f3c2e1b4d8e03
+
+    UnprocessableTripPlan:
+      description: Request hợp lệ nhưng không thể lập hành trình an toàn với dung lượng pin hiện tại (không đủ pin tới trạm sạc gần nhất hoặc vượt quá `maxStops`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: https://evroute.vn/problems/unreachable-with-battery
+            title: Không đủ pin để hoàn thành hành trình
+            status: 422
+            detail: Mức pin hiện tại không đủ để di chuyển tới bất kỳ trạm sạc phù hợp nào trong phạm vi an toàn.
+            instance: /api/v1/routes/plan-trip
+            code: UNREACHABLE_WITH_BATTERY
+            traceId: 9a7f3c2e1b4d8e04
+
+    ServiceUnavailable:
+      description: Service hoặc cơ sở dữ liệu đồ thị tạm thời không khả dụng.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    InternalServerError:
+      description: Lỗi kỹ thuật ngoài dự kiến.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
   schemas:
     HealthResponse:
       type: object
+      required: [status, service, timestamp]
       properties:
         status:
           type: string
-          example: ok
+          enum: [ok]
+        service:
+          type: string
+          example: routing-service
+        timestamp:
+          type: string
+          format: date-time
 
-    # Define your domain entity schemas here (same pattern as service-a.yaml)
+    VehicleProfileCode:
+      type: string
+      enum: [CAR, MOTORCYCLE]
+      description: Hồ sơ phương tiện khớp với `routing.vehicle_profile.code`.
+
+    VehicleProfileResponse:
+      type: object
+      required: [id, code, name, active]
+      properties:
+        id:
+          type: integer
+          format: int32
+          example: 1
+        code:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        name:
+          type: string
+          example: Ô tô
+        active:
+          type: boolean
+          example: true
+
+    RouteObjective:
+      type: string
+      enum: [FASTEST, SHORTEST]
+      default: FASTEST
+      description: Mục tiêu tối ưu tuyến đường (`FASTEST` theo thời gian có `cost_multiplier`, `SHORTEST` theo chiều dài).
+
+    RankingPriorityPreset:
+      type: string
+      enum: [BALANCED, NEAREST, FASTEST_ARRIVAL, CHEAPEST, HIGHEST_POWER, MOST_AVAILABLE, CUSTOM]
+      default: BALANCED
+      description: Bộ trọng số định sẵn cho chấm điểm trạm đa tiêu chí; dùng `CUSTOM` khi gửi trọng số tùy chỉnh.
+
+    RankingCriterion:
+      type: string
+      enum: [DISTANCE, TRAVEL_TIME, PRICE, POWER, AVAILABILITY]
+
+    CriterionDataStatus:
+      type: string
+      enum: [KNOWN, UNKNOWN]
+      description: Cho biết tiêu chí được tính từ dữ liệu thật (`KNOWN`) hay đang dùng điểm trung tính do thiếu dữ liệu (`UNKNOWN`).
+
+    StationStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE, MAINTENANCE, TEMPORARILY_CLOSED]
+
+    ServiceType:
+      type: string
+      enum: [CAR_CHARGING, MOTORBIKE_CHARGING, BATTERY_SWAP]
+
+    CurrentType:
+      type: string
+      enum: [AC, DC, UNKNOWN]
+
+    PriceType:
+      type: string
+      enum: [PER_KWH, PER_MINUTE, PER_SESSION, PER_SWAP, IDLE_FEE]
+
+    OpeningStatus:
+      type: string
+      enum: [OPEN, CLOSED, UNKNOWN]
+
+    AvailabilityState:
+      type: string
+      enum: [AVAILABLE, FULL, UNAVAILABLE, UNKNOWN]
+
+    AvailabilityFreshness:
+      type: string
+      enum: [FRESH, STALE, UNKNOWN]
+
+    ErrorCode:
+      type: string
+      enum:
+        - INVALID_REQUEST
+        - ROUTE_NOT_FOUND
+        - NO_SUITABLE_STATION_FOUND
+        - UNREACHABLE_WITH_BATTERY
+        - SERVICE_UNAVAILABLE
+        - INTERNAL_ERROR
+
+    GeoPoint:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          example: 21.028511
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          example: 105.854165
+
+    GeoJsonLineString:
+      type: object
+      required: [type, coordinates]
+      description: Hình học tuyến đường theo chuẩn RFC 7946 GeoJSON (`[longitude, latitude]`).
+      properties:
+        type:
+          type: string
+          enum: [LineString]
+        coordinates:
+          type: array
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+              format: double
+          example:
+            - [105.854165, 21.028511]
+            - [105.848210, 21.028740]
+
+    SnappedPoint:
+      type: object
+      required: [requestedLocation, snappedLocation, nodeId, snapDistanceMeters]
+      properties:
+        requestedLocation:
+          $ref: '#/components/schemas/GeoPoint'
+        snappedLocation:
+          $ref: '#/components/schemas/GeoPoint'
+        nodeId:
+          type: integer
+          format: int64
+          example: 522868
+        snapDistanceMeters:
+          type: number
+          format: double
+          minimum: 0
+          example: 18.4
+
+    RouteSummary:
+      type: object
+      required: [distanceMeters, durationSeconds, edgeCount]
+      properties:
+        distanceMeters:
+          type: number
+          format: double
+          minimum: 0
+          example: 10963.9
+        durationSeconds:
+          type: number
+          format: double
+          minimum: 0
+          example: 808.5
+        edgeCount:
+          type: integer
+          minimum: 0
+          example: 196
+
+    RouteStep:
+      type: object
+      required: [sequence, edgeId, distanceMeters, durationSeconds]
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+        edgeId:
+          type: integer
+          format: int64
+        roadName:
+          type: string
+          nullable: true
+          example: Phố Tràng Thi
+        roadRef:
+          type: string
+          nullable: true
+          example: QL32
+        distanceMeters:
+          type: number
+          format: double
+          minimum: 0
+        durationSeconds:
+          type: number
+          format: double
+          minimum: 0
+        bridge:
+          type: boolean
+        tunnel:
+          type: boolean
+
+    PointToPointRouteRequest:
+      type: object
+      required: [origin, destination, vehicleProfile]
+      properties:
+        origin:
+          $ref: '#/components/schemas/GeoPoint'
+        destination:
+          $ref: '#/components/schemas/GeoPoint'
+        vehicleProfile:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        objective:
+          $ref: '#/components/schemas/RouteObjective'
+        includeGeometry:
+          type: boolean
+          default: true
+        includeSteps:
+          type: boolean
+          default: false
+
+    PointToPointRouteResponse:
+      type: object
+      required: [vehicleProfile, objective, originSnap, destinationSnap, summary, steps, generatedAt]
+      properties:
+        vehicleProfile:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        objective:
+          $ref: '#/components/schemas/RouteObjective'
+        originSnap:
+          $ref: '#/components/schemas/SnappedPoint'
+        destinationSnap:
+          $ref: '#/components/schemas/SnappedPoint'
+        summary:
+          $ref: '#/components/schemas/RouteSummary'
+        geometry:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/GeoJsonLineString'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/RouteStep'
+        generatedAt:
+          type: string
+          format: date-time
+
+    StationCandidateFilter:
+      type: object
+      description: Bộ lọc ứng viên trạm áp dụng trực tiếp trên bảng cục bộ `routing.station_read_model`.
+      properties:
+        serviceTypes:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ServiceType'
+        connectorTypeCodes:
+          type: array
+          maxItems: 30
+          uniqueItems: true
+          items:
+            type: string
+            maxLength: 50
+          example: [CCS2]
+        currentTypes:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/CurrentType'
+        minPowerKw:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          example: 60
+        priceType:
+          $ref: '#/components/schemas/PriceType'
+        maxPriceAmount:
+          type: number
+          format: double
+          minimum: 0
+          description: Bắt buộc đi kèm `priceType` nếu được cung cấp.
+          example: 4500
+        openNow:
+          type: boolean
+          default: true
+        includeUnknownOpeningHours:
+          type: boolean
+          default: true
+        requireKnownAvailability:
+          type: boolean
+          default: false
+        minAvailablePorts:
+          type: integer
+          minimum: 1
+          nullable: true
+        excludeLowConfidenceCoordinates:
+          type: boolean
+          default: true
+
+    RankingWeights:
+      type: object
+      description: Trọng số không âm cho từng tiêu chí; hệ thống tự chuẩn hóa để tổng = 1.0 (ít nhất một trọng số > 0).
+      properties:
+        distance:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          default: 0.25
+        travelTime:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          default: 0.30
+        price:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          default: 0.15
+        power:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          default: 0.15
+        availability:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          default: 0.15
+
+    StationRankingPreference:
+      type: object
+      properties:
+        priorityPreset:
+          $ref: '#/components/schemas/RankingPriorityPreset'
+        weights:
+          $ref: '#/components/schemas/RankingWeights'
+
+    BestStationRouteRequest:
+      type: object
+      required: [origin, vehicleProfile]
+      properties:
+        origin:
+          $ref: '#/components/schemas/GeoPoint'
+        vehicleProfile:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        routeObjective:
+          $ref: '#/components/schemas/RouteObjective'
+        searchRadiusMeters:
+          type: integer
+          minimum: 500
+          maximum: 50000
+          default: 10000
+        maxCandidates:
+          type: integer
+          minimum: 1
+          maximum: 60
+          default: 30
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
+        includeGeometry:
+          type: boolean
+          default: true
+        filters:
+          $ref: '#/components/schemas/StationCandidateFilter'
+        ranking:
+          $ref: '#/components/schemas/StationRankingPreference'
+
+    CriterionScore:
+      type: object
+      required: [criterion, weight, normalizedScore, weightedScore, dataStatus]
+      properties:
+        criterion:
+          $ref: '#/components/schemas/RankingCriterion'
+        weight:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        rawValue:
+          type: number
+          format: double
+          nullable: true
+          description: Giá trị gốc đo được (mét, giây, VND, kW, hoặc số cổng/pin trống); bằng `null` nếu `UNKNOWN`.
+        normalizedScore:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        weightedScore:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        dataStatus:
+          $ref: '#/components/schemas/CriterionDataStatus'
+
+    StationCandidateSnapshot:
+      type: object
+      required:
+        - stationId
+        - name
+        - address
+        - location
+        - status
+        - serviceTypes
+        - connectorTypeCodes
+        - currentTypes
+        - openingStatus
+        - availabilityState
+        - availabilityFreshness
+      properties:
+        stationId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+        status:
+          $ref: '#/components/schemas/StationStatus'
+        serviceTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServiceType'
+        connectorTypeCodes:
+          type: array
+          items:
+            type: string
+        currentTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CurrentType'
+        maximumPowerKw:
+          type: number
+          format: double
+          nullable: true
+        openingStatus:
+          $ref: '#/components/schemas/OpeningStatus'
+        effectivePriceType:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/PriceType'
+        effectivePriceAmount:
+          type: number
+          format: double
+          nullable: true
+        effectivePriceCurrency:
+          type: string
+          nullable: true
+          example: VND
+        availabilityState:
+          $ref: '#/components/schemas/AvailabilityState'
+        availabilityFreshness:
+          $ref: '#/components/schemas/AvailabilityFreshness'
+        totalAvailablePorts:
+          type: integer
+          nullable: true
+        totalReadyBatteries:
+          type: integer
+          nullable: true
+        availabilityObservedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    RankedStationRoute:
+      type: object
+      required: [rank, totalScore, scoreBreakdown, station, route]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+        totalScore:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        scoreBreakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/CriterionScore'
+        station:
+          $ref: '#/components/schemas/StationCandidateSnapshot'
+        route:
+          $ref: '#/components/schemas/RouteSummary'
+        geometry:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/GeoJsonLineString'
+
+    BestStationRouteResponse:
+      type: object
+      required:
+        - vehicleProfile
+        - routeObjective
+        - originSnap
+        - effectiveWeights
+        - evaluatedCandidateCount
+        - recommendations
+        - generatedAt
+      properties:
+        vehicleProfile:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        routeObjective:
+          $ref: '#/components/schemas/RouteObjective'
+        originSnap:
+          $ref: '#/components/schemas/SnappedPoint'
+        effectiveWeights:
+          $ref: '#/components/schemas/RankingWeights'
+        evaluatedCandidateCount:
+          type: integer
+          minimum: 0
+        recommendations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RankedStationRoute'
+        generatedAt:
+          type: string
+          format: date-time
+
+    VehicleEnergyProfile:
+      type: object
+      required: [batteryCapacityKwh, currentSocPercent, consumptionKwhPer100Km]
+      properties:
+        batteryCapacityKwh:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 250
+          example: 59.6
+        currentSocPercent:
+          type: number
+          format: double
+          minimum: 1
+          maximum: 100
+          example: 30
+        minArrivalSocPercent:
+          type: number
+          format: double
+          minimum: 5
+          maximum: 80
+          default: 15
+          example: 15
+        targetChargeSocPercent:
+          type: number
+          format: double
+          minimum: 20
+          maximum: 100
+          default: 80
+          example: 80
+        consumptionKwhPer100Km:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 100
+          example: 16.5
+        maxVehicleChargePowerKw:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          nullable: true
+          example: 120
+
+    EvTripPlanRequest:
+      type: object
+      required: [origin, destination, vehicleProfile, vehicleEnergy]
+      properties:
+        origin:
+          $ref: '#/components/schemas/GeoPoint'
+        destination:
+          $ref: '#/components/schemas/GeoPoint'
+        vehicleProfile:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        routeObjective:
+          $ref: '#/components/schemas/RouteObjective'
+        vehicleEnergy:
+          $ref: '#/components/schemas/VehicleEnergyProfile'
+        corridorBufferMeters:
+          type: integer
+          minimum: 500
+          maximum: 15000
+          default: 3000
+        maxStops:
+          type: integer
+          minimum: 1
+          maximum: 5
+          default: 3
+        includeGeometry:
+          type: boolean
+          default: true
+        stationFilters:
+          $ref: '#/components/schemas/StationCandidateFilter'
+        ranking:
+          $ref: '#/components/schemas/StationRankingPreference'
+
+    TripLeg:
+      type: object
+      required:
+        - legIndex
+        - fromLabel
+        - toLabel
+        - distanceMeters
+        - durationSeconds
+        - energyConsumedKwh
+        - departureSocPercent
+        - arrivalSocPercent
+      properties:
+        legIndex:
+          type: integer
+          minimum: 1
+        fromLabel:
+          type: string
+          example: Điểm xuất phát
+        toLabel:
+          type: string
+          example: Trạm sạc VinFast Mỹ Đình
+        distanceMeters:
+          type: number
+          format: double
+          minimum: 0
+        durationSeconds:
+          type: number
+          format: double
+          minimum: 0
+        energyConsumedKwh:
+          type: number
+          format: double
+          minimum: 0
+        departureSocPercent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        arrivalSocPercent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        geometry:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/GeoJsonLineString'
+
+    PlannedChargingStop:
+      type: object
+      required:
+        - stopOrder
+        - station
+        - arrivalSocPercent
+        - targetSocPercent
+        - energyAddedKwh
+        - estimatedChargePowerKw
+        - estimatedChargingSeconds
+        - detourDistanceMeters
+        - scoreBreakdown
+      properties:
+        stopOrder:
+          type: integer
+          minimum: 1
+        station:
+          $ref: '#/components/schemas/StationCandidateSnapshot'
+        arrivalSocPercent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        targetSocPercent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        energyAddedKwh:
+          type: number
+          format: double
+          minimum: 0
+        estimatedChargePowerKw:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        estimatedChargingSeconds:
+          type: number
+          format: double
+          minimum: 0
+        detourDistanceMeters:
+          type: number
+          format: double
+          minimum: 0
+        scoreBreakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/CriterionScore'
+
+    EvTripPlanResponse:
+      type: object
+      required:
+        - vehicleProfile
+        - routeObjective
+        - chargingRequired
+        - totalDistanceMeters
+        - totalDrivingSeconds
+        - totalChargingSeconds
+        - totalTripSeconds
+        - estimatedTotalEnergyKwh
+        - startingSocPercent
+        - estimatedFinalArrivalSocPercent
+        - legs
+        - chargingStops
+        - generatedAt
+      properties:
+        vehicleProfile:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        routeObjective:
+          $ref: '#/components/schemas/RouteObjective'
+        chargingRequired:
+          type: boolean
+        totalDistanceMeters:
+          type: number
+          format: double
+          minimum: 0
+        totalDrivingSeconds:
+          type: number
+          format: double
+          minimum: 0
+        totalChargingSeconds:
+          type: number
+          format: double
+          minimum: 0
+        totalTripSeconds:
+          type: number
+          format: double
+          minimum: 0
+        estimatedTotalEnergyKwh:
+          type: number
+          format: double
+          minimum: 0
+        startingSocPercent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        estimatedFinalArrivalSocPercent:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        legs:
+          type: array
+          items:
+            $ref: '#/components/schemas/TripLeg'
+        chargingStops:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlannedChargingStop'
+        generatedAt:
+          type: string
+          format: date-time
+
+    ValidationError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+
+    ProblemDetails:
+      type: object
+      description: Response lỗi theo chuẩn RFC 9457 Problem Details for HTTP APIs.
+      required: [type, title, status, detail, code, traceId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          nullable: true
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        traceId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
+
+  examples:
+    PointToPointRequestExample:
+      summary: Tìm tuyến ô tô nhanh nhất từ Hồ Hoàn Kiếm đến Mỹ Đình
+      value:
+        origin:
+          latitude: 21.028511
+          longitude: 105.854165
+        destination:
+          latitude: 21.028915
+          longitude: 105.768112
+        vehicleProfile: CAR
+        objective: FASTEST
+        includeGeometry: true
+        includeSteps: false
+
+    BestStationBalancedExample:
+      summary: Tìm Top 5 trạm sạc ô tô cân bằng đa tiêu chí quanh Hồ Hoàn Kiếm
+      value:
+        origin:
+          latitude: 21.028511
+          longitude: 105.854165
+        vehicleProfile: CAR
+        routeObjective: FASTEST
+        searchRadiusMeters: 8000
+        maxCandidates: 30
+        limit: 5
+        filters:
+          serviceTypes: [CAR_CHARGING]
+          connectorTypeCodes: [CCS2]
+          minPowerKw: 60
+          openNow: true
+        ranking:
+          priorityPreset: BALANCED
+
+    BestStationCustomWeightsExample:
+      summary: Tìm trạm ưu tiên giá rẻ và nhiều chỗ trống bằng trọng số tùy chỉnh
+      value:
+        origin:
+          latitude: 21.028511
+          longitude: 105.854165
+        vehicleProfile: CAR
+        searchRadiusMeters: 10000
+        limit: 5
+        ranking:
+          priorityPreset: CUSTOM
+          weights:
+            distance: 0.15
+            travelTime: 0.15
+            price: 0.35
+            power: 0.05
+            availability: 0.30
+
+    EvTripPlanRequestExample:
+      summary: Lập hành trình ô tô điện khi pin còn 20% từ Hoàn Kiếm đi Sóc Sơn
+      value:
+        origin:
+          latitude: 21.028511
+          longitude: 105.854165
+        destination:
+          latitude: 21.258100
+          longitude: 105.849500
+        vehicleProfile: CAR
+        routeObjective: FASTEST
+        vehicleEnergy:
+          batteryCapacityKwh: 59.6
+          currentSocPercent: 20
+          minArrivalSocPercent: 15
+          targetChargeSocPercent: 80
+          consumptionKwhPer100Km: 16.5
+          maxVehicleChargePowerKw: 120
+        corridorBufferMeters: 3000
+        maxStops: 2
+        stationFilters:
+          serviceTypes: [CAR_CHARGING]
+          connectorTypeCodes: [CCS2]
+          openNow: true
+        ranking:
+          priorityPreset: BALANCED
