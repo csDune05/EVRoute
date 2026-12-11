@@ -25,6 +25,21 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      auto-create: ${KAFKA_ADMIN_AUTO_CREATE:true}
+      fail-fast: false
+    producer:
+      acks: all
+      retries: 3
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 30000
+        request.timeout.ms: 10000
 
 evroute:
   charging:
@@ -42,6 +57,19 @@ evroute:
       allowed-origins:
         - ${CORS_ALLOWED_ORIGIN_FRONTEND:http://localhost:3000}
         - ${CORS_ALLOWED_ORIGIN_GATEWAY:http://localhost:8080}
+    kafka:
+      station-profile-topic: ${KAFKA_TOPIC_STATION_PROFILE:evroute.charging.station-profile.v1}
+      station-availability-topic: ${KAFKA_TOPIC_STATION_AVAILABILITY:evroute.charging.station-availability.v1}
+      topic-partitions: ${KAFKA_TOPIC_PARTITIONS:6}
+      topic-replicas: ${KAFKA_TOPIC_REPLICAS:1}
+      availability-retention-ms: ${KAFKA_AVAILABILITY_RETENTION_MS:259200000}
+    outbox:
+      relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
+      poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:1000}
+      batch-size: ${OUTBOX_BATCH_SIZE:100}
+      max-retries: ${OUTBOX_MAX_RETRIES:10}
+      initial-backoff-ms: ${OUTBOX_INITIAL_BACKOFF_MS:2000}
+      send-timeout-ms: ${OUTBOX_SEND_TIMEOUT_MS:5000}
 
 logging:
   pattern:

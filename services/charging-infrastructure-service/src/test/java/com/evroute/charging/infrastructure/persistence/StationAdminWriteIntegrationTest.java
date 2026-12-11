@@ -38,11 +38,15 @@ import com.evroute.charging.domain.model.valueobject.StationWriteSpec;
 import com.evroute.charging.domain.port.out.ReferenceDataQueryPort;
 import com.evroute.charging.domain.port.out.StationDetailPort;
 import com.evroute.charging.domain.port.out.StationSearchPort;
+import com.evroute.charging.infrastructure.messaging.OutboxEventStatus;
+import com.evroute.charging.infrastructure.messaging.OutboxEventStore;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,12 +59,17 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
+@TestPropertySource(properties = {
+        "evroute.charging.outbox.relay-enabled=false",
+        "spring.kafka.admin.auto-create=false"
+})
 @Transactional
 class StationAdminWriteIntegrationTest {
 
@@ -84,6 +93,9 @@ class StationAdminWriteIntegrationTest {
 
     @Autowired
     private StationSearchPort stationSearchPort;
+
+    @Autowired
+    private OutboxEventStore outboxEventStore;
 
     @Autowired
     private MockMvc mockMvc;
@@ -211,6 +223,10 @@ class StationAdminWriteIntegrationTest {
         ).orElseThrow();
 
         assertThat(deactivated.summary().status()).isEqualTo(StationStatus.INACTIVE);
+        // Create (profile + availability) + Update (profile + availability) + Deactivate x2 (profile x2) = 6 outbox rows
+        assertThat(outboxEventStore.countByAggregateAndStatus(
+                created.summary().id(), OutboxEventStatus.PENDING
+        )).isEqualTo(6L);
     }
 
     @Test
@@ -366,6 +382,20 @@ class StationAdminWriteIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/admin/stations'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/admin/stations/{stationId}'].put").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/admin/stations/{stationId}'].delete").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/admin/stations/{stationId}/availability'].patch").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/admin/stations/{stationId}/availability'].patch").exists())
+                .andExpect(jsonPath("$.paths['/internal/v1/sync/stations/publish-all']").doesNotExist());
+    }
+
+    @Test
+    void publishAllSnapshotEndpoint_shouldEnqueueAllStationsIntoTransactionalOutbox() throws Exception {
+        mockMvc.perform(post("/internal/v1/sync/stations/publish-all")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"statuses\":[\"MAINTENANCE\"],\"includeAvailability\":true,\"batchSize\":50}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.syncId").isNotEmpty())
+                .andExpect(jsonPath("$.outboxDeliveryMode").value("TRANSACTIONAL_OUTBOX"))
+                .andExpect(jsonPath("$.stationsEnqueued").isNumber())
+                .andExpect(jsonPath("$.profileEventsEnqueued").isNumber())
+                .andExpect(jsonPath("$.availabilityEventsEnqueued").isNumber());
     }
 }

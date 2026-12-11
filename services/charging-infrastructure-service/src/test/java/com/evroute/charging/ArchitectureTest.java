@@ -28,6 +28,7 @@ class ArchitectureTest {
                     "org.hibernate..",
                     "com.fasterxml.jackson..",
                     "tools.jackson..",
+                    "org.apache.kafka..",
                     "java.sql.."
             );
 
@@ -44,6 +45,7 @@ class ArchitectureTest {
                     "org.hibernate..",
                     "com.fasterxml.jackson..",
                     "tools.jackson..",
+                    "org.apache.kafka..",
                     "java.sql.."
             );
 
@@ -57,6 +59,8 @@ class ArchitectureTest {
                     "org.springframework.web..",
                     "org.springframework.data..",
                     "org.springframework.jdbc..",
+                    "org.springframework.kafka..",
+                    "org.apache.kafka..",
                     "jakarta.persistence..",
                     "org.hibernate..",
                     "com.fasterxml.jackson..",

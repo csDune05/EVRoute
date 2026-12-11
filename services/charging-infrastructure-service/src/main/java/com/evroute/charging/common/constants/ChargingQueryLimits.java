@@ -24,6 +24,9 @@ public final class ChargingQueryLimits {
     public static final int MAX_FILTER_OPERATOR_IDS = 50;
     public static final int MAX_FILTER_CONNECTOR_CODES = 30;
     public static final int MAX_CONNECTOR_CODE_LENGTH = 50;
+    public static final int DEFAULT_SNAPSHOT_BATCH_SIZE = 200;
+    public static final int MIN_SNAPSHOT_BATCH_SIZE = 50;
+    public static final int MAX_SNAPSHOT_BATCH_SIZE = 500;
     public static final String DEFAULT_CURRENCY = "VND";
 
     private ChargingQueryLimits() {
