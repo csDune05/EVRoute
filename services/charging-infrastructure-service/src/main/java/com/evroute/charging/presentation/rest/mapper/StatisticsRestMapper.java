@@ -4,11 +4,11 @@ import com.evroute.charging.domain.model.projection.statistics.StationDensityCel
 import com.evroute.charging.domain.model.projection.statistics.StationDensityGrid;
 import com.evroute.charging.domain.model.projection.statistics.StationStatisticBucket;
 import com.evroute.charging.domain.model.projection.statistics.StationStatistics;
-import com.evroute.charging.presentation.rest.dto.GeoPointResponse;
-import com.evroute.charging.presentation.rest.dto.StationDensityCellResponse;
-import com.evroute.charging.presentation.rest.dto.StationDensityResponse;
-import com.evroute.charging.presentation.rest.dto.StationStatisticBucketResponse;
-import com.evroute.charging.presentation.rest.dto.StationStatisticsResponse;
+import com.evroute.charging.presentation.rest.dto.response.GeoPointResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationDensityCellResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationDensityResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationStatisticBucketResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationStatisticsResponse;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -20,6 +20,7 @@ public class StatisticsRestMapper {
         List<StationStatisticBucketResponse> buckets = statistics.buckets().stream()
                 .map(StatisticsRestMapper::toBucketResponse)
                 .toList();
+
         return new StationStatisticsResponse(
                 statistics.groupBy(),
                 statistics.stationCount(),
@@ -33,6 +34,7 @@ public class StatisticsRestMapper {
         List<StationDensityCellResponse> cells = grid.cells().stream()
                 .map(StatisticsRestMapper::toCellResponse)
                 .toList();
+
         return new StationDensityResponse(
                 grid.boundingBox().format(),
                 grid.cellSizeMeters(),

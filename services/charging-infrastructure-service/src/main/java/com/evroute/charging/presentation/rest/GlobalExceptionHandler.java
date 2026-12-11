@@ -5,8 +5,8 @@ import com.evroute.charging.common.error.CommonErrorCode;
 import com.evroute.charging.common.error.DomainException;
 import com.evroute.charging.common.error.ErrorCode;
 import com.evroute.charging.common.error.FieldViolation;
-import com.evroute.charging.presentation.rest.dto.ProblemDetailsResponse;
-import com.evroute.charging.presentation.rest.dto.ValidationErrorResponse;
+import com.evroute.charging.presentation.rest.dto.response.ProblemDetailsResponse;
+import com.evroute.charging.presentation.rest.dto.response.ValidationErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -44,6 +44,7 @@ public class GlobalExceptionHandler {
         List<ValidationErrorResponse> errors = ex.violations().stream()
                 .map(GlobalExceptionHandler::toValidationError)
                 .toList();
+
         return buildResponse(errorCode, ex.getMessage(), request, errors);
     }
 
@@ -58,6 +59,7 @@ public class GlobalExceptionHandler {
         String detail = errors.isEmpty()
                 ? CommonErrorCode.INVALID_REQUEST.defaultMessage()
                 : errors.getFirst().field() + ": " + errors.getFirst().message();
+
         return buildResponse(CommonErrorCode.INVALID_REQUEST, detail, request, errors);
     }
 
@@ -72,6 +74,7 @@ public class GlobalExceptionHandler {
         String detail = errors.isEmpty()
                 ? CommonErrorCode.INVALID_REQUEST.defaultMessage()
                 : errors.getFirst().field() + ": " + errors.getFirst().message();
+
         return buildResponse(CommonErrorCode.INVALID_REQUEST, detail, request, errors);
     }
 
@@ -83,6 +86,7 @@ public class GlobalExceptionHandler {
         String field = ex.getName();
         String message = describeTypeMismatch(ex.getRequiredType());
         ValidationErrorResponse violation = new ValidationErrorResponse(field, message);
+
         return buildResponse(
                 CommonErrorCode.INVALID_REQUEST,
                 field + ": " + message,
@@ -98,6 +102,7 @@ public class GlobalExceptionHandler {
     ) {
         String field = ex.getParameterName();
         String message = "tham số bắt buộc bị thiếu";
+
         return buildResponse(
                 CommonErrorCode.INVALID_REQUEST,
                 field + ": " + message,
@@ -134,6 +139,7 @@ public class GlobalExceptionHandler {
                 resolveTraceId(request),
                 List.of()
         );
+
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(body);
@@ -147,6 +153,7 @@ public class GlobalExceptionHandler {
         String traceId = resolveTraceId(request);
         log.error("Unhandled exception [traceId={}, path={}]", traceId,
                 request != null ? request.getRequestURI() : "unknown", ex);
+
         ProblemDetailsResponse body = new ProblemDetailsResponse(
                 CommonErrorCode.INTERNAL_ERROR.problemType(),
                 CommonErrorCode.INTERNAL_ERROR.title(),
@@ -157,6 +164,7 @@ public class GlobalExceptionHandler {
                 traceId,
                 List.of()
         );
+
         return ResponseEntity.status(CommonErrorCode.INTERNAL_ERROR.httpStatus())
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(body);
@@ -178,6 +186,7 @@ public class GlobalExceptionHandler {
                 resolveTraceId(request),
                 errors
         );
+
         return ResponseEntity.status(errorCode.httpStatus())
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(body);
@@ -191,6 +200,7 @@ public class GlobalExceptionHandler {
         String message = fieldError.getDefaultMessage() != null
                 ? fieldError.getDefaultMessage()
                 : "giá trị không hợp lệ";
+
         return new ValidationErrorResponse(fieldError.getField(), message);
     }
 
@@ -198,6 +208,7 @@ public class GlobalExceptionHandler {
         String path = violation.getPropertyPath() != null ? violation.getPropertyPath().toString() : "parameter";
         int lastDot = path.lastIndexOf('.');
         String field = lastDot >= 0 ? path.substring(lastDot + 1) : path;
+
         return new ValidationErrorResponse(field, violation.getMessage());
     }
 
@@ -217,6 +228,7 @@ public class GlobalExceptionHandler {
         if (Number.class.isAssignableFrom(requiredType) || requiredType.isPrimitive()) {
             return "phải là giá trị số hợp lệ";
         }
+
         return "sai định dạng kiểu dữ liệu";
     }
 
@@ -227,10 +239,12 @@ public class GlobalExceptionHandler {
                 return traceId;
             }
         }
+
         String mdcTrace = MDC.get(TraceConstants.MDC_TRACE_ID_KEY);
         if (mdcTrace != null && !mdcTrace.isBlank()) {
             return mdcTrace;
         }
+
         return TraceConstants.generateTraceId();
     }
 }

@@ -8,12 +8,12 @@ import com.evroute.charging.application.usecase.GetStationAvailabilityUseCase;
 import com.evroute.charging.application.usecase.GetStationDetailUseCase;
 import com.evroute.charging.application.usecase.GetStationMapPinsUseCase;
 import com.evroute.charging.application.usecase.SearchStationsUseCase;
-import com.evroute.charging.presentation.rest.dto.NearbyStationResponse;
-import com.evroute.charging.presentation.rest.dto.ProblemDetailsResponse;
-import com.evroute.charging.presentation.rest.dto.StationAvailabilityResponse;
-import com.evroute.charging.presentation.rest.dto.StationDetailResponse;
-import com.evroute.charging.presentation.rest.dto.StationMapPinResponse;
-import com.evroute.charging.presentation.rest.dto.StationSearchResponse;
+import com.evroute.charging.presentation.rest.dto.response.NearbyStationResponse;
+import com.evroute.charging.presentation.rest.dto.response.ProblemDetailsResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationAvailabilityResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationDetailResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationMapPinResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationSearchResponse;
 import com.evroute.charging.presentation.rest.mapper.StationFilterParamParser;
 import com.evroute.charging.presentation.rest.mapper.StationFilterParamParser.RawStationFilterParams;
 import com.evroute.charging.presentation.rest.mapper.StationRestMapper;
@@ -116,6 +116,7 @@ public class StationQueryController {
                 openNow, includeUnknownOpeningHours, statuses
         );
         SearchStationsQuery query = filterParamParser.parseSearchStationsQuery(raw, sort, page, size);
+
         return stationRestMapper.toStationSearchResponse(searchStationsUseCase.execute(query));
     }
 
@@ -176,6 +177,7 @@ public class StationQueryController {
                 openNow, includeUnknownOpeningHours, statuses
         );
         GetStationMapPinsQuery query = filterParamParser.parseMapPinsQuery(raw, limit);
+
         return stationRestMapper.toStationMapPinResponse(getStationMapPinsUseCase.execute(query));
     }
 
@@ -241,6 +243,7 @@ public class StationQueryController {
         FindNearbyStationsQuery query = filterParamParser.parseNearbyStationsQuery(
                 latitude, longitude, radiusMeters, raw, page, size
         );
+
         return stationRestMapper.toNearbyStationResponse(
                 query.origin(),
                 query.radiusMeters(),

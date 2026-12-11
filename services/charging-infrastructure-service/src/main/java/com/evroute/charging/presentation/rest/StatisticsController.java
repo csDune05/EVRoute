@@ -4,9 +4,9 @@ import com.evroute.charging.application.dto.GetStationDensityQuery;
 import com.evroute.charging.application.dto.GetStationStatisticsQuery;
 import com.evroute.charging.application.usecase.GetStationDensityUseCase;
 import com.evroute.charging.application.usecase.GetStationStatisticsUseCase;
-import com.evroute.charging.presentation.rest.dto.ProblemDetailsResponse;
-import com.evroute.charging.presentation.rest.dto.StationDensityResponse;
-import com.evroute.charging.presentation.rest.dto.StationStatisticsResponse;
+import com.evroute.charging.presentation.rest.dto.response.ProblemDetailsResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationDensityResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationStatisticsResponse;
 import com.evroute.charging.presentation.rest.mapper.StationFilterParamParser;
 import com.evroute.charging.presentation.rest.mapper.StationFilterParamParser.RawStationFilterParams;
 import com.evroute.charging.presentation.rest.mapper.StatisticsRestMapper;
@@ -84,6 +84,7 @@ public class StatisticsController {
                 currentTypes, minPowerKw, maxPowerKw, null, null, null, null, null, statuses
         );
         GetStationStatisticsQuery query = filterParamParser.parseStatisticsQuery(groupBy, raw);
+
         return statisticsRestMapper.toStatisticsResponse(getStationStatisticsUseCase.execute(query));
     }
 
@@ -134,6 +135,7 @@ public class StatisticsController {
                 currentTypes, minPowerKw, maxPowerKw, null, null, null, null, null, statuses
         );
         GetStationDensityQuery query = filterParamParser.parseDensityQuery(cellSizeMeters, raw);
+
         return statisticsRestMapper.toDensityResponse(getStationDensityUseCase.execute(query));
     }
 }

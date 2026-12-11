@@ -22,30 +22,30 @@ import com.evroute.charging.domain.model.projection.availability.StationServiceA
 import com.evroute.charging.domain.model.valueobject.DailyOpeningHours;
 import com.evroute.charging.domain.model.valueobject.Money;
 import com.evroute.charging.domain.model.valueobject.OpeningPeriod;
-import com.evroute.charging.presentation.rest.dto.AdministrativeAreaSummaryResponse;
-import com.evroute.charging.presentation.rest.dto.ChargingAvailabilityItemResponse;
-import com.evroute.charging.presentation.rest.dto.ChargingCapabilityResponse;
-import com.evroute.charging.presentation.rest.dto.ConnectorTypeSummaryResponse;
-import com.evroute.charging.presentation.rest.dto.DailyOpeningHoursResponse;
-import com.evroute.charging.presentation.rest.dto.GeoPointResponse;
-import com.evroute.charging.presentation.rest.dto.MoneyResponse;
-import com.evroute.charging.presentation.rest.dto.NearbyStationResponse;
-import com.evroute.charging.presentation.rest.dto.NearbyStationSummaryResponse;
-import com.evroute.charging.presentation.rest.dto.OpeningPeriodResponse;
-import com.evroute.charging.presentation.rest.dto.OperatorSummaryResponse;
-import com.evroute.charging.presentation.rest.dto.PageMetadataResponse;
-import com.evroute.charging.presentation.rest.dto.PriceSummaryResponse;
-import com.evroute.charging.presentation.rest.dto.ServiceAvailabilityResponse;
-import com.evroute.charging.presentation.rest.dto.ServicePriceResponse;
-import com.evroute.charging.presentation.rest.dto.StationAvailabilityResponse;
-import com.evroute.charging.presentation.rest.dto.StationDetailResponse;
-import com.evroute.charging.presentation.rest.dto.StationMapPinItemResponse;
-import com.evroute.charging.presentation.rest.dto.StationMapPinResponse;
-import com.evroute.charging.presentation.rest.dto.StationSearchResponse;
-import com.evroute.charging.presentation.rest.dto.StationServiceResponse;
-import com.evroute.charging.presentation.rest.dto.StationSummaryResponse;
-import com.evroute.charging.presentation.rest.dto.SwapAvailabilityItemResponse;
-import com.evroute.charging.presentation.rest.dto.SwapCapabilityResponse;
+import com.evroute.charging.presentation.rest.dto.response.AdministrativeAreaSummaryResponse;
+import com.evroute.charging.presentation.rest.dto.response.ChargingAvailabilityItemResponse;
+import com.evroute.charging.presentation.rest.dto.response.ChargingCapabilityResponse;
+import com.evroute.charging.presentation.rest.dto.response.ConnectorTypeSummaryResponse;
+import com.evroute.charging.presentation.rest.dto.response.DailyOpeningHoursResponse;
+import com.evroute.charging.presentation.rest.dto.response.GeoPointResponse;
+import com.evroute.charging.presentation.rest.dto.response.MoneyResponse;
+import com.evroute.charging.presentation.rest.dto.response.NearbyStationResponse;
+import com.evroute.charging.presentation.rest.dto.response.NearbyStationSummaryResponse;
+import com.evroute.charging.presentation.rest.dto.response.OpeningPeriodResponse;
+import com.evroute.charging.presentation.rest.dto.response.OperatorSummaryResponse;
+import com.evroute.charging.presentation.rest.dto.response.PageMetadataResponse;
+import com.evroute.charging.presentation.rest.dto.response.PriceSummaryResponse;
+import com.evroute.charging.presentation.rest.dto.response.ServiceAvailabilityResponse;
+import com.evroute.charging.presentation.rest.dto.response.ServicePriceResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationAvailabilityResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationDetailResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationMapPinItemResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationMapPinResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationSearchResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationServiceResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationSummaryResponse;
+import com.evroute.charging.presentation.rest.dto.response.SwapAvailabilityItemResponse;
+import com.evroute.charging.presentation.rest.dto.response.SwapCapabilityResponse;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalTime;
@@ -61,6 +61,7 @@ public class StationRestMapper {
         List<StationSummaryResponse> items = pageResult.items().stream()
                 .map(this::toStationSummaryResponse)
                 .toList();
+
         return new StationSearchResponse(items, PageMetadataResponse.from(pageResult.page()));
     }
 
@@ -90,6 +91,7 @@ public class StationRestMapper {
         List<StationMapPinItemResponse> items = result.items().stream()
                 .map(StationRestMapper::toStationMapPinItemResponse)
                 .toList();
+
         return new StationMapPinResponse(items, result.totalElements(), result.truncated());
     }
 
@@ -101,6 +103,7 @@ public class StationRestMapper {
         List<NearbyStationSummaryResponse> items = pageResult.items().stream()
                 .map(this::toNearbyStationSummaryResponse)
                 .toList();
+
         return new NearbyStationResponse(
                 GeoPointResponse.from(origin),
                 radiusMeters,
@@ -111,6 +114,7 @@ public class StationRestMapper {
 
     public StationDetailResponse toStationDetailResponse(StationDetail detail) {
         StationSummary summary = detail.summary();
+
         return new StationDetailResponse(
                 summary.id(),
                 summary.name(),
@@ -140,6 +144,7 @@ public class StationRestMapper {
         List<ServiceAvailabilityResponse> services = availability.services().stream()
                 .map(StationRestMapper::toServiceAvailabilityResponse)
                 .toList();
+
         return new StationAvailabilityResponse(
                 availability.stationId(),
                 availability.stationStatus(),
@@ -151,6 +156,7 @@ public class StationRestMapper {
 
     private NearbyStationSummaryResponse toNearbyStationSummaryResponse(NearbyStationSummary nearby) {
         StationSummary summary = nearby.station();
+
         return new NearbyStationSummaryResponse(
                 summary.id(),
                 summary.name(),
@@ -189,6 +195,7 @@ public class StationRestMapper {
         if (area == null) {
             return null;
         }
+
         return new AdministrativeAreaSummaryResponse(
                 area.id(),
                 area.code(),
@@ -220,6 +227,7 @@ public class StationRestMapper {
         if (connector == null) {
             return null;
         }
+
         return new ConnectorTypeSummaryResponse(connector.code(), connector.displayName());
     }
 
@@ -326,6 +334,7 @@ public class StationRestMapper {
         List<SwapAvailabilityItemResponse> batterySwap = service.batterySwap().stream()
                 .map(StationRestMapper::toSwapAvailabilityItemResponse)
                 .toList();
+
         return new ServiceAvailabilityResponse(
                 service.serviceId(),
                 service.serviceType(),

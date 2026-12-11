@@ -1,8 +1,8 @@
 package com.evroute.charging.presentation.rest;
 
 import com.evroute.charging.application.usecase.GetHealthUseCase;
-import com.evroute.charging.presentation.rest.dto.HealthResponse;
-import com.evroute.charging.presentation.rest.dto.ProblemDetailsResponse;
+import com.evroute.charging.presentation.rest.dto.response.HealthResponse;
+import com.evroute.charging.presentation.rest.dto.response.ProblemDetailsResponse;
 import com.evroute.charging.presentation.rest.mapper.ReferenceDataRestMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;

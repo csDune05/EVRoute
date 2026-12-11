@@ -4,10 +4,10 @@ import com.evroute.charging.application.dto.HealthStatusResult;
 import com.evroute.charging.domain.model.entity.AdministrativeArea;
 import com.evroute.charging.domain.model.entity.ConnectorType;
 import com.evroute.charging.domain.model.entity.Operator;
-import com.evroute.charging.presentation.rest.dto.AdministrativeAreaResponse;
-import com.evroute.charging.presentation.rest.dto.ConnectorTypeResponse;
-import com.evroute.charging.presentation.rest.dto.HealthResponse;
-import com.evroute.charging.presentation.rest.dto.OperatorResponse;
+import com.evroute.charging.presentation.rest.dto.response.AdministrativeAreaResponse;
+import com.evroute.charging.presentation.rest.dto.response.ConnectorTypeResponse;
+import com.evroute.charging.presentation.rest.dto.response.HealthResponse;
+import com.evroute.charging.presentation.rest.dto.response.OperatorResponse;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
