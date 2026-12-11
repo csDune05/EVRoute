@@ -1,15 +1,21 @@
 package com.evroute.charging.presentation.rest;
 
 import com.evroute.charging.application.dto.CreateStationCommand;
+import com.evroute.charging.application.dto.UpdateStationAvailabilityCommand;
 import com.evroute.charging.application.dto.UpdateStationCommand;
 import com.evroute.charging.application.usecase.CreateStationUseCase;
 import com.evroute.charging.application.usecase.DeactivateStationUseCase;
+import com.evroute.charging.application.usecase.UpdateStationAvailabilityUseCase;
 import com.evroute.charging.application.usecase.UpdateStationUseCase;
 import com.evroute.charging.domain.model.projection.StationDetail;
+import com.evroute.charging.domain.model.projection.availability.StationAvailability;
+import com.evroute.charging.domain.model.valueobject.StationAvailabilityPatchSpec;
 import com.evroute.charging.domain.model.valueobject.StationWriteSpec;
 import com.evroute.charging.presentation.rest.dto.response.ProblemDetailsResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationAvailabilityResponse;
 import com.evroute.charging.presentation.rest.dto.response.StationDetailResponse;
 import com.evroute.charging.presentation.rest.dto.request.StationWriteRequest;
+import com.evroute.charging.presentation.rest.dto.request.UpdateStationAvailabilityRequest;
 import com.evroute.charging.presentation.rest.mapper.StationAdminRestMapper;
 import com.evroute.charging.presentation.rest.mapper.StationRestMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,6 +29,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -47,6 +54,7 @@ public class StationAdminController {
     private final CreateStationUseCase createStationUseCase;
     private final UpdateStationUseCase updateStationUseCase;
     private final DeactivateStationUseCase deactivateStationUseCase;
+    private final UpdateStationAvailabilityUseCase updateStationAvailabilityUseCase;
     private final StationAdminRestMapper adminRestMapper;
     private final StationRestMapper stationRestMapper;
 
@@ -92,7 +100,9 @@ public class StationAdminController {
         StationWriteSpec spec = adminRestMapper.toWriteSpec(request);
         StationDetail created = createStationUseCase.execute(new CreateStationCommand(spec));
         StationDetailResponse body = stationRestMapper.toStationDetailResponse(created);
+
         URI location = URI.create(PUBLIC_STATION_BASE_PATH + body.id());
+
         return ResponseEntity.created(location).body(body);
     }
 
@@ -138,6 +148,7 @@ public class StationAdminController {
     ) {
         StationWriteSpec spec = adminRestMapper.toWriteSpec(request);
         StationDetail updated = updateStationUseCase.execute(new UpdateStationCommand(stationId, spec));
+
         return stationRestMapper.toStationDetailResponse(updated);
     }
 
@@ -173,6 +184,48 @@ public class StationAdminController {
             @PathVariable UUID stationId
     ) {
         deactivateStationUseCase.execute(stationId);
+
         return ResponseEntity.noContent().build();
+    }
+
+    @Operation(
+            summary = "Cập nhật số lượng chỗ trống / pin sẵn sàng quan sát của trạm",
+            description = """
+                    Cập nhật nhanh số cổng sạc trống (`charging`) và/hoặc số pin đầy sẵn sàng (`batterySwap`)
+                    cho một hoặc nhiều `capabilityId` thuộc trạm trong cùng một transaction.
+                    Bảo đảm `0 <= available <= operational <= total`.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Trạng thái khả dụng mới nhất của trạm."),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Dữ liệu đầu vào hoặc ràng buộc số lượng không hợp lệ.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Không tìm thấy trạm hoặc capabilityId không thuộc trạm này.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            )
+    })
+    @PatchMapping("/{stationId}/availability")
+    public StationAvailabilityResponse updateStationAvailability(
+            @Parameter(description = "UUID của trạm cần cập nhật trạng thái khả dụng.")
+            @PathVariable UUID stationId,
+            @Valid @RequestBody UpdateStationAvailabilityRequest request
+    ) {
+        StationAvailabilityPatchSpec patch = adminRestMapper.toAvailabilityPatchSpec(request);
+        StationAvailability updated = updateStationAvailabilityUseCase.execute(
+                new UpdateStationAvailabilityCommand(stationId, patch)
+        );
+
+        return stationRestMapper.toStationAvailabilityResponse(updated);
     }
 }

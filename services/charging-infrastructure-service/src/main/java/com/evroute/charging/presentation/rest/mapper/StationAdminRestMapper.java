@@ -2,14 +2,18 @@ package com.evroute.charging.presentation.rest.mapper;
 
 import com.evroute.charging.common.error.DomainException;
 import com.evroute.charging.common.model.GeoPoint;
+import com.evroute.charging.domain.model.valueobject.ChargingAvailabilityPatch;
 import com.evroute.charging.domain.model.valueobject.ChargingCapabilityWriteSpec;
 import com.evroute.charging.domain.model.valueobject.DailyOpeningHours;
 import com.evroute.charging.domain.model.valueobject.Money;
 import com.evroute.charging.domain.model.valueobject.OpeningPeriod;
 import com.evroute.charging.domain.model.valueobject.ServicePriceWriteSpec;
+import com.evroute.charging.domain.model.valueobject.StationAvailabilityPatchSpec;
 import com.evroute.charging.domain.model.valueobject.StationServiceWriteSpec;
 import com.evroute.charging.domain.model.valueobject.StationWriteSpec;
+import com.evroute.charging.domain.model.valueobject.SwapAvailabilityPatch;
 import com.evroute.charging.domain.model.valueobject.SwapCapabilityWriteSpec;
+import com.evroute.charging.presentation.rest.dto.request.ChargingAvailabilityPatchRequest;
 import com.evroute.charging.presentation.rest.dto.request.ChargingCapabilityWriteRequest;
 import com.evroute.charging.presentation.rest.dto.request.DailyOpeningHoursRequest;
 import com.evroute.charging.presentation.rest.dto.request.GeoPointRequest;
@@ -17,7 +21,9 @@ import com.evroute.charging.presentation.rest.dto.request.OpeningPeriodRequest;
 import com.evroute.charging.presentation.rest.dto.request.ServicePriceWriteRequest;
 import com.evroute.charging.presentation.rest.dto.request.StationServiceWriteRequest;
 import com.evroute.charging.presentation.rest.dto.request.StationWriteRequest;
+import com.evroute.charging.presentation.rest.dto.request.SwapAvailabilityPatchRequest;
 import com.evroute.charging.presentation.rest.dto.request.SwapCapabilityWriteRequest;
+import com.evroute.charging.presentation.rest.dto.request.UpdateStationAvailabilityRequest;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalTime;
@@ -33,6 +39,7 @@ public class StationAdminRestMapper {
         if (request == null) {
             throw DomainException.invalidField("station", "nội dung request không được để trống");
         }
+
         return new StationWriteSpec(
                 request.name(),
                 request.address(),
@@ -50,6 +57,49 @@ public class StationAdminRestMapper {
         );
     }
 
+    public StationAvailabilityPatchSpec toAvailabilityPatchSpec(UpdateStationAvailabilityRequest request) {
+        if (request == null) {
+            throw DomainException.invalidField("availability", "nội dung request không được để trống");
+        }
+
+        List<ChargingAvailabilityPatch> charging = request.charging() == null
+                ? List.of()
+                : request.charging().stream()
+                .map(StationAdminRestMapper::toChargingPatch)
+                .toList();
+        List<SwapAvailabilityPatch> swaps = request.batterySwap() == null
+                ? List.of()
+                : request.batterySwap().stream()
+                .map(StationAdminRestMapper::toSwapPatch)
+                .toList();
+
+        return new StationAvailabilityPatchSpec(request.observedAt(), charging, swaps);
+    }
+
+    private static ChargingAvailabilityPatch toChargingPatch(ChargingAvailabilityPatchRequest req) {
+        if (req == null) {
+            throw DomainException.invalidField("charging", "phần tử cập nhật không được null");
+        }
+
+        return new ChargingAvailabilityPatch(
+                req.capabilityId(),
+                req.operationalPortCount(),
+                req.availablePortCount()
+        );
+    }
+
+    private static SwapAvailabilityPatch toSwapPatch(SwapAvailabilityPatchRequest req) {
+        if (req == null) {
+            throw DomainException.invalidField("batterySwap", "phần tử cập nhật không được null");
+        }
+
+        return new SwapAvailabilityPatch(
+                req.capabilityId(),
+                req.operationalSlotCount(),
+                req.readyBatteryCount()
+        );
+    }
+
     private static GeoPoint toGeoPoint(GeoPointRequest location) {
         if (location == null) {
             return null;
@@ -57,6 +107,7 @@ public class StationAdminRestMapper {
         if (location.latitude() == null || location.longitude() == null) {
             throw DomainException.invalidField("location", "latitude và longitude đều bắt buộc khi cung cấp tọa độ");
         }
+
         return new GeoPoint(location.latitude(), location.longitude());
     }
 
@@ -64,6 +115,7 @@ public class StationAdminRestMapper {
         if (requests == null || requests.isEmpty()) {
             return List.of();
         }
+
         return requests.stream()
                 .map(daily -> new DailyOpeningHours(
                         daily.dayOfWeek(),
@@ -76,6 +128,7 @@ public class StationAdminRestMapper {
         if (requests == null || requests.isEmpty()) {
             return List.of();
         }
+
         return requests.stream()
                 .map(period -> new OpeningPeriod(
                         period.periodNumber() == null ? 0 : period.periodNumber(),
@@ -90,6 +143,7 @@ public class StationAdminRestMapper {
         if (requests == null || requests.isEmpty()) {
             return List.of();
         }
+
         return requests.stream()
                 .map(service -> new StationServiceWriteSpec(
                         service.operatorId(),
@@ -108,6 +162,7 @@ public class StationAdminRestMapper {
         if (requests == null || requests.isEmpty()) {
             return List.of();
         }
+
         return requests.stream()
                 .map(cap -> new ChargingCapabilityWriteSpec(
                         cap.connectorTypeCode(),
@@ -128,6 +183,7 @@ public class StationAdminRestMapper {
         if (requests == null || requests.isEmpty()) {
             return List.of();
         }
+
         return requests.stream()
                 .map(cap -> new SwapCapabilityWriteSpec(
                         cap.compatibleBatteryType(),
@@ -147,6 +203,7 @@ public class StationAdminRestMapper {
         if (requests == null || requests.isEmpty()) {
             return List.of();
         }
+
         return requests.stream()
                 .map(price -> new ServicePriceWriteSpec(
                         price.priceType(),
@@ -167,6 +224,7 @@ public class StationAdminRestMapper {
         if (raw == null || raw.isBlank()) {
             return null;
         }
+
         try {
             return LocalTime.parse(raw.trim());
         } catch (DateTimeParseException ex) {

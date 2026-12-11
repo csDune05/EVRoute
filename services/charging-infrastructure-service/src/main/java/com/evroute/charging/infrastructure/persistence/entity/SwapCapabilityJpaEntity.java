@@ -1,5 +1,6 @@
 package com.evroute.charging.infrastructure.persistence.entity;
 
+import com.evroute.charging.common.error.DomainException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -86,6 +87,45 @@ public class SwapCapabilityJpaEntity {
         entity.note = note;
         entity.createdAt = now;
         entity.updatedAt = now;
+
         return entity;
+    }
+
+    public void updateAvailability(
+            Integer newOperationalSlotCount,
+            Integer newReadyBatteryCount,
+            Instant observedAt,
+            Instant now
+    ) {
+        Integer effectiveOperational = newOperationalSlotCount != null
+                ? newOperationalSlotCount
+                : this.operationalSlotCount;
+
+        if (this.totalSlotCount != null && effectiveOperational != null
+                && effectiveOperational > this.totalSlotCount) {
+            throw DomainException.invalidField(
+                    "operationalSlotCount",
+                    "không được vượt quá totalSlotCount (" + this.totalSlotCount + ")"
+            );
+        }
+        if (effectiveOperational != null && newReadyBatteryCount != null
+                && newReadyBatteryCount > effectiveOperational) {
+            throw DomainException.invalidField(
+                    "readyBatteryCount",
+                    "không được vượt quá operationalSlotCount (" + effectiveOperational + ")"
+            );
+        }
+        if (this.totalSlotCount != null && newReadyBatteryCount != null
+                && newReadyBatteryCount > this.totalSlotCount) {
+            throw DomainException.invalidField(
+                    "readyBatteryCount",
+                    "không được vượt quá totalSlotCount (" + this.totalSlotCount + ")"
+            );
+        }
+
+        this.operationalSlotCount = effectiveOperational;
+        this.readyBatteryCount = newReadyBatteryCount;
+        this.availabilityObservedAt = observedAt;
+        this.updatedAt = now;
     }
 }

@@ -1,12 +1,17 @@
 package com.evroute.charging.infrastructure.persistence;
 
 import com.evroute.charging.application.dto.CreateStationCommand;
+import com.evroute.charging.application.dto.UpdateStationAvailabilityCommand;
 import com.evroute.charging.application.dto.UpdateStationCommand;
 import com.evroute.charging.application.usecase.CreateStationUseCase;
 import com.evroute.charging.application.usecase.DeactivateStationUseCase;
+import com.evroute.charging.application.usecase.UpdateStationAvailabilityUseCase;
 import com.evroute.charging.application.usecase.UpdateStationUseCase;
+import com.evroute.charging.common.error.CommonErrorCode;
 import com.evroute.charging.common.error.DomainException;
 import com.evroute.charging.common.model.GeoPoint;
+import com.evroute.charging.domain.enums.AvailabilityFreshness;
+import com.evroute.charging.domain.enums.AvailabilityState;
 import com.evroute.charging.domain.enums.ChargingCurrentType;
 import com.evroute.charging.domain.enums.DayOfWeekCode;
 import com.evroute.charging.domain.enums.OpeningPeriodType;
@@ -19,11 +24,14 @@ import com.evroute.charging.domain.model.entity.AdministrativeArea;
 import com.evroute.charging.domain.model.entity.ConnectorType;
 import com.evroute.charging.domain.model.entity.Operator;
 import com.evroute.charging.domain.model.projection.StationDetail;
+import com.evroute.charging.domain.model.projection.availability.StationAvailability;
+import com.evroute.charging.domain.model.valueobject.ChargingAvailabilityPatch;
 import com.evroute.charging.domain.model.valueobject.ChargingCapabilityWriteSpec;
 import com.evroute.charging.domain.model.valueobject.DailyOpeningHours;
 import com.evroute.charging.domain.model.valueobject.Money;
 import com.evroute.charging.domain.model.valueobject.OpeningPeriod;
 import com.evroute.charging.domain.model.valueobject.ServicePriceWriteSpec;
+import com.evroute.charging.domain.model.valueobject.StationAvailabilityPatchSpec;
 import com.evroute.charging.domain.model.valueobject.StationFilterCriteria;
 import com.evroute.charging.domain.model.valueobject.StationServiceWriteSpec;
 import com.evroute.charging.domain.model.valueobject.StationWriteSpec;
@@ -64,6 +72,9 @@ class StationAdminWriteIntegrationTest {
 
     @Autowired
     private DeactivateStationUseCase deactivateStationUseCase;
+
+    @Autowired
+    private UpdateStationAvailabilityUseCase updateStationAvailabilityUseCase;
 
     @Autowired
     private ReferenceDataQueryPort referenceDataQueryPort;
@@ -124,6 +135,7 @@ class StationAdminWriteIntegrationTest {
         );
 
         StationDetail created = createStationUseCase.execute(new CreateStationCommand(createSpec));
+
         assertThat(created.summary().name()).isEqualTo("IT Test Station Slice A2");
         assertThat(created.summary().status()).isEqualTo(StationStatus.ACTIVE);
         assertThat(created.openingHoursKnown()).isTrue();
@@ -135,6 +147,7 @@ class StationAdminWriteIntegrationTest {
         var nearby = stationSearchPort.findNearbyStations(
                 testPoint, 500, StationFilterCriteria.builder().build(), 0, 50, Instant.now()
         );
+
         assertThat(nearby.items()).anyMatch(item -> item.station().id().equals(created.summary().id()));
 
         // Update station profile + replace opening hours and prices cleanly
@@ -182,6 +195,7 @@ class StationAdminWriteIntegrationTest {
         StationDetail updated = updateStationUseCase.execute(
                 new UpdateStationCommand(created.summary().id(), updateSpec)
         );
+
         assertThat(updated.summary().name()).isEqualTo("IT Test Station Slice A2 Updated");
         assertThat(updated.summary().status()).isEqualTo(StationStatus.MAINTENANCE);
         assertThat(updated.summary().maximumPowerKw()).isEqualByComparingTo("120.00");
@@ -195,7 +209,93 @@ class StationAdminWriteIntegrationTest {
         StationDetail deactivated = stationDetailPort.findStationDetailById(
                 created.summary().id(), Instant.now()
         ).orElseThrow();
+
         assertThat(deactivated.summary().status()).isEqualTo(StationStatus.INACTIVE);
+    }
+
+    @Test
+    void updateStationAvailability_shouldPersistFreshCountsAndEnforceTotalPortLimit() {
+        Operator operator = referenceDataQueryPort.findOperators(null).getFirst();
+        ConnectorType connectorType = referenceDataQueryPort.findConnectorTypes().getFirst();
+
+        StationDetail created = createStationUseCase.execute(new CreateStationCommand(new StationWriteSpec(
+                "IT Availability Station Slice A3",
+                "Số 10 Xuân Thủy, Cầu Giấy, Hà Nội",
+                new GeoPoint(21.036897, 105.782451),
+                null,
+                null,
+                "Asia/Ho_Chi_Minh",
+                null,
+                null,
+                StationStatus.ACTIVE,
+                null,
+                null,
+                List.of(),
+                List.of(new StationServiceWriteSpec(
+                        operator.id(),
+                        StationServiceType.CAR_CHARGING,
+                        StationServiceStatus.OPERATIONAL,
+                        List.of(new ChargingCapabilityWriteSpec(
+                                connectorType.code(),
+                                ChargingCurrentType.DC,
+                                new BigDecimal("60.00"),
+                                2, 2, 4, 4, null,
+                                null,
+                                null
+                        )),
+                        List.of(),
+                        List.of()
+                ))
+        )));
+
+        UUID stationId = created.summary().id();
+        UUID capabilityId = created.services().getFirst().chargingCapabilities().getFirst().id();
+
+        StationAvailability patched = updateStationAvailabilityUseCase.execute(
+                new UpdateStationAvailabilityCommand(
+                        stationId,
+                        new StationAvailabilityPatchSpec(
+                                null,
+                                List.of(new ChargingAvailabilityPatch(capabilityId, 4, 2)),
+                                List.of()
+                        )
+                )
+        );
+
+        assertThat(patched.state()).isEqualTo(AvailabilityState.AVAILABLE);
+        assertThat(patched.services().getFirst().charging().getFirst().availablePortCount()).isEqualTo(2);
+        assertThat(patched.services().getFirst().charging().getFirst().freshness())
+                .isEqualTo(AvailabilityFreshness.FRESH);
+
+        // Exceeding stored totalPortCount (4) must fail with INVALID_REQUEST
+        assertThatThrownBy(() -> updateStationAvailabilityUseCase.execute(
+                new UpdateStationAvailabilityCommand(
+                        stationId,
+                        new StationAvailabilityPatchSpec(
+                                null,
+                                List.of(new ChargingAvailabilityPatch(capabilityId, 5, 3)),
+                                List.of()
+                        )
+                )
+        ))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).errorCode())
+                        .isEqualTo(CommonErrorCode.INVALID_REQUEST));
+
+        // Unknown capabilityId must fail with REFERENCE_NOT_FOUND
+        assertThatThrownBy(() -> updateStationAvailabilityUseCase.execute(
+                new UpdateStationAvailabilityCommand(
+                        stationId,
+                        new StationAvailabilityPatchSpec(
+                                null,
+                                List.of(new ChargingAvailabilityPatch(UUID.randomUUID(), 2, 1)),
+                                List.of()
+                        )
+                )
+        ))
+                .isInstanceOf(DomainException.class)
+                .satisfies(ex -> assertThat(((DomainException) ex).errorCode())
+                        .isEqualTo(ChargingErrorCode.REFERENCE_NOT_FOUND));
     }
 
     @Test
@@ -265,6 +365,7 @@ class StationAdminWriteIntegrationTest {
                 .andExpect(jsonPath("$.info.version").value("1.1.0"))
                 .andExpect(jsonPath("$.paths['/api/v1/admin/stations'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/admin/stations/{stationId}'].put").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/admin/stations/{stationId}'].delete").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/admin/stations/{stationId}'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/admin/stations/{stationId}/availability'].patch").exists());
     }
 }

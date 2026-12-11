@@ -2,15 +2,18 @@ package com.evroute.charging.presentation.rest;
 
 import com.evroute.charging.application.usecase.CreateStationUseCase;
 import com.evroute.charging.application.usecase.DeactivateStationUseCase;
+import com.evroute.charging.application.usecase.UpdateStationAvailabilityUseCase;
 import com.evroute.charging.application.usecase.UpdateStationUseCase;
 import com.evroute.charging.common.error.DomainException;
 import com.evroute.charging.common.model.GeoPoint;
+import com.evroute.charging.domain.enums.AvailabilityState;
 import com.evroute.charging.domain.enums.OpeningStatus;
 import com.evroute.charging.domain.enums.StationServiceType;
 import com.evroute.charging.domain.enums.StationStatus;
 import com.evroute.charging.domain.error.ChargingErrorCode;
 import com.evroute.charging.domain.model.projection.StationDetail;
 import com.evroute.charging.domain.model.projection.StationSummary;
+import com.evroute.charging.domain.model.projection.availability.StationAvailability;
 import com.evroute.charging.infrastructure.config.TraceIdFilter;
 import com.evroute.charging.presentation.rest.mapper.StationAdminRestMapper;
 import com.evroute.charging.presentation.rest.mapper.StationRestMapper;
@@ -32,6 +35,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -110,6 +114,9 @@ class StationAdminControllerWebMvcTest {
 
     @MockitoBean
     private DeactivateStationUseCase deactivateStationUseCase;
+
+    @MockitoBean
+    private UpdateStationAvailabilityUseCase updateStationAvailabilityUseCase;
 
     @Test
     void createStation_shouldReturn201WithLocationHeaderAndDetailBody() throws Exception {
@@ -220,6 +227,54 @@ class StationAdminControllerWebMvcTest {
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
+    @Test
+    void updateStationAvailability_shouldReturn200AndHandleValidationAndNotFoundErrors() throws Exception {
+        StationAvailability availability = new StationAvailability(
+                STATION_ID,
+                StationStatus.ACTIVE,
+                AvailabilityState.AVAILABLE,
+                List.of(),
+                NOW
+        );
+        when(updateStationAvailabilityUseCase.execute(any())).thenReturn(availability);
+
+        String patchBody = """
+                {
+                  "observedAt": "2026-12-10T10:30:00Z",
+                  "charging": [
+                    {
+                      "capabilityId": "2a5c3d1e-7a4b-4b11-9d2f-10c3e4567890",
+                      "operationalPortCount": 4,
+                      "availablePortCount": 2
+                    }
+                  ]
+                }
+                """;
+
+        mockMvc.perform(patch("/api/v1/admin/stations/{stationId}/availability", STATION_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(patchBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stationId").value(STATION_ID.toString()))
+                .andExpect(jsonPath("$.state").value("AVAILABLE"));
+
+        mockMvc.perform(patch("/api/v1/admin/stations/{stationId}/availability", STATION_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        when(updateStationAvailabilityUseCase.execute(any()))
+                .thenThrow(new DomainException(ChargingErrorCode.REFERENCE_NOT_FOUND, "Không tìm thấy capability."));
+
+        mockMvc.perform(patch("/api/v1/admin/stations/{stationId}/availability", STATION_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(patchBody))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("REFERENCE_NOT_FOUND"));
+    }
+
     private static StationDetail sampleDetail(UUID stationId) {
         StationSummary summary = new StationSummary(
                 stationId,
@@ -240,6 +295,7 @@ class StationAdminControllerWebMvcTest {
                 null,
                 NOW
         );
+
         return new StationDetail(summary, true, List.of(), List.of(), NOW);
     }
 }

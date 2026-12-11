@@ -1,5 +1,6 @@
 package com.evroute.charging.domain.port.out;
 
+import com.evroute.charging.domain.model.valueobject.StationAvailabilityPatchSpec;
 import com.evroute.charging.domain.model.valueobject.StationWriteSpec;
 
 import java.time.Instant;
@@ -12,4 +13,8 @@ public interface StationWritePort {
     boolean updateStation(UUID stationId, StationWriteSpec spec, Instant now);
 
     boolean deactivateStation(UUID stationId, Instant now);
+
+    boolean updateStationAvailability(UUID stationId, StationAvailabilityPatchSpec patch, Instant now);
+
+    boolean isCoordinateConfidenceLow(UUID stationId);
 }

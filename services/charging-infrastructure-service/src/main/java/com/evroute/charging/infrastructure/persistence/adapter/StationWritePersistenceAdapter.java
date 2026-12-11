@@ -4,14 +4,18 @@ import com.evroute.charging.common.error.DomainException;
 import com.evroute.charging.domain.enums.DataSourceType;
 import com.evroute.charging.domain.enums.StationStatus;
 import com.evroute.charging.domain.error.ChargingErrorCode;
+import com.evroute.charging.domain.model.valueobject.ChargingAvailabilityPatch;
 import com.evroute.charging.domain.model.valueobject.ChargingCapabilityWriteSpec;
 import com.evroute.charging.domain.model.valueobject.DailyOpeningHours;
 import com.evroute.charging.domain.model.valueobject.OpeningPeriod;
 import com.evroute.charging.domain.model.valueobject.ServicePriceWriteSpec;
+import com.evroute.charging.domain.model.valueobject.StationAvailabilityPatchSpec;
 import com.evroute.charging.domain.model.valueobject.StationServiceWriteSpec;
 import com.evroute.charging.domain.model.valueobject.StationWriteSpec;
+import com.evroute.charging.domain.model.valueobject.SwapAvailabilityPatch;
 import com.evroute.charging.domain.model.valueobject.SwapCapabilityWriteSpec;
 import com.evroute.charging.domain.port.out.StationWritePort;
+import com.evroute.charging.domain.service.StationEventFactory;
 import com.evroute.charging.infrastructure.persistence.entity.ChargingCapabilityJpaEntity;
 import com.evroute.charging.infrastructure.persistence.entity.ConnectorTypeJpaEntity;
 import com.evroute.charging.infrastructure.persistence.entity.DataSourceJpaEntity;
@@ -92,6 +96,7 @@ public class StationWritePersistenceAdapter implements StationWritePort {
         stationJpaRepository.save(station);
         persistChildren(stationId, spec, connectorIdByCode, now);
         entityManager.flush();
+
         return stationId;
     }
 
@@ -132,6 +137,7 @@ public class StationWritePersistenceAdapter implements StationWritePort {
 
         persistChildren(stationId, spec, connectorIdByCode, now);
         entityManager.flush();
+
         return true;
     }
 
@@ -141,12 +147,107 @@ public class StationWritePersistenceAdapter implements StationWritePort {
         if (existingOpt.isEmpty()) {
             return false;
         }
+
         StationJpaEntity station = existingOpt.get();
         if (station.getStatus() != StationStatus.INACTIVE) {
             station.deactivate(now);
             entityManager.flush();
         }
+
         return true;
+    }
+
+    @Override
+    public boolean updateStationAvailability(UUID stationId, StationAvailabilityPatchSpec patch, Instant now) {
+        if (!stationJpaRepository.existsById(stationId)) {
+            return false;
+        }
+
+        List<UUID> serviceIds = stationServiceJpaRepository.findByStationId(stationId).stream()
+                .map(StationServiceJpaEntity::getId)
+                .toList();
+        Instant effectiveObservedAt = patch.observedAt() != null ? patch.observedAt() : now;
+
+        applyChargingAvailabilityPatches(serviceIds, patch.charging(), effectiveObservedAt, now);
+        applySwapAvailabilityPatches(serviceIds, patch.batterySwap(), effectiveObservedAt, now);
+
+        entityManager.flush();
+
+        return true;
+    }
+
+    @Override
+    public boolean isCoordinateConfidenceLow(UUID stationId) {
+        return stationJpaRepository.findById(stationId)
+                .map(StationJpaEntity::getNote)
+                .map(note -> note != null && note.contains(StationEventFactory.LOW_COORDINATE_CONFIDENCE_MARKER))
+                .orElse(false);
+    }
+
+    private void applyChargingAvailabilityPatches(
+            List<UUID> serviceIds,
+            List<ChargingAvailabilityPatch> patches,
+            Instant effectiveObservedAt,
+            Instant now
+    ) {
+        if (patches.isEmpty()) {
+            return;
+        }
+
+        Map<UUID, ChargingCapabilityJpaEntity> chargingById = serviceIds.isEmpty()
+                ? Map.of()
+                : chargingCapabilityJpaRepository.findByStationServiceIdIn(serviceIds).stream()
+                .collect(Collectors.toMap(ChargingCapabilityJpaEntity::getId, entity -> entity));
+
+        for (ChargingAvailabilityPatch item : patches) {
+            ChargingCapabilityJpaEntity entity = chargingById.get(item.capabilityId());
+            if (entity == null) {
+                throw new DomainException(
+                        ChargingErrorCode.REFERENCE_NOT_FOUND,
+                        "Không tìm thấy năng lực sạc có mã '" + item.capabilityId() + "' thuộc trạm này."
+                );
+            }
+
+            entity.updateAvailability(
+                    item.operationalPortCount(),
+                    item.availablePortCount(),
+                    effectiveObservedAt,
+                    now
+            );
+        }
+    }
+
+    private void applySwapAvailabilityPatches(
+            List<UUID> serviceIds,
+            List<SwapAvailabilityPatch> patches,
+            Instant effectiveObservedAt,
+            Instant now
+    ) {
+        if (patches.isEmpty()) {
+            return;
+        }
+
+        Map<UUID, SwapCapabilityJpaEntity> swapById = serviceIds.isEmpty()
+                ? Map.of()
+                : swapCapabilityJpaRepository.findByStationServiceIdIn(serviceIds).stream()
+                .collect(Collectors.toMap(SwapCapabilityJpaEntity::getId, entity -> entity));
+
+        for (SwapAvailabilityPatch item : patches) {
+            SwapCapabilityJpaEntity entity = swapById.get(item.capabilityId());
+            if (entity == null) {
+                throw new DomainException(
+                        ChargingErrorCode.REFERENCE_NOT_FOUND,
+                        "Không tìm thấy tủ đổi pin có mã '" + item.capabilityId() + "' thuộc trạm này."
+                );
+            }
+
+            entity.updateAvailability(
+                    item.operationalSlotCount(),
+                    item.readyBatteryCount(),
+                    effectiveObservedAt,
+                    now
+            );
+        }
     }
 
     private UUID resolveDataSourceId(UUID requestedDataSourceId, Instant now) {
@@ -157,8 +258,10 @@ public class StationWritePersistenceAdapter implements StationWritePort {
                         "Không tìm thấy nguồn dữ liệu có mã '" + requestedDataSourceId + "'."
                 );
             }
+
             return requestedDataSourceId;
         }
+
         return dataSourceJpaRepository.findFirstBySourceTypeOrderByCreatedAtAsc(DataSourceType.MANUAL)
                 .map(DataSourceJpaEntity::getId)
                 .orElseGet(() -> {
@@ -176,12 +279,14 @@ public class StationWritePersistenceAdapter implements StationWritePort {
         if (administrativeAreaId == null) {
             return null;
         }
+
         if (administrativeAreaId > Short.MAX_VALUE) {
             throw new DomainException(
                     ChargingErrorCode.REFERENCE_NOT_FOUND,
                     "Không tìm thấy khu vực hành chính có mã '" + administrativeAreaId + "'."
             );
         }
+
         short id = administrativeAreaId.shortValue();
         if (!administrativeAreaJpaRepository.existsById(id)) {
             throw new DomainException(
@@ -189,6 +294,7 @@ public class StationWritePersistenceAdapter implements StationWritePort {
                     "Không tìm thấy khu vực hành chính có mã '" + administrativeAreaId + "'."
             );
         }
+
         return id;
     }
 
@@ -199,9 +305,11 @@ public class StationWritePersistenceAdapter implements StationWritePort {
         if (requestedIds.isEmpty()) {
             return;
         }
+
         Set<UUID> foundIds = operatorJpaRepository.findAllById(requestedIds).stream()
                 .map(OperatorJpaEntity::getId)
                 .collect(Collectors.toSet());
+
         for (UUID requestedId : requestedIds) {
             if (!foundIds.contains(requestedId)) {
                 throw new DomainException(
@@ -224,10 +332,12 @@ public class StationWritePersistenceAdapter implements StationWritePort {
         if (requestedCodes.isEmpty()) {
             return Map.of();
         }
+
         Map<String, Short> idByCode = new HashMap<>();
         for (ConnectorTypeJpaEntity entity : connectorTypeJpaRepository.findByCodeIn(requestedCodes)) {
             idByCode.put(entity.getCode(), entity.getId());
         }
+
         for (String code : requestedCodes) {
             if (!idByCode.containsKey(code)) {
                 throw new DomainException(
@@ -236,6 +346,7 @@ public class StationWritePersistenceAdapter implements StationWritePort {
                 );
             }
         }
+
         return idByCode;
     }
 
@@ -267,61 +378,11 @@ public class StationWritePersistenceAdapter implements StationWritePort {
                     serviceSpec.status(),
                     now
             ));
-            for (ChargingCapabilityWriteSpec cap : serviceSpec.chargingCapabilities()) {
-                Short connectorTypeId = cap.connectorTypeCode() == null
-                        ? null
-                        : connectorIdByCode.get(cap.connectorTypeCode());
-                Instant observedAt = cap.availabilityObservedAt() != null
-                        ? cap.availabilityObservedAt()
-                        : (cap.availablePortCount() != null ? now : null);
-                chargingEntities.add(ChargingCapabilityJpaEntity.create(
-                        UUID.randomUUID(),
-                        serviceId,
-                        connectorTypeId,
-                        cap.currentType(),
-                        cap.maxPowerKw(),
-                        cap.totalChargerCount(),
-                        cap.operationalChargerCount(),
-                        cap.totalPortCount(),
-                        cap.operationalPortCount(),
-                        cap.availablePortCount(),
-                        observedAt,
-                        cap.note(),
-                        now
-                ));
-            }
-            for (SwapCapabilityWriteSpec cap : serviceSpec.swapCapabilities()) {
-                Instant observedAt = cap.availabilityObservedAt() != null
-                        ? cap.availabilityObservedAt()
-                        : (cap.readyBatteryCount() != null ? now : null);
-                swapEntities.add(SwapCapabilityJpaEntity.create(
-                        UUID.randomUUID(),
-                        serviceId,
-                        cap.compatibleBatteryType(),
-                        cap.batteryCapacityKwh(),
-                        cap.totalCabinetCount(),
-                        cap.operationalCabinetCount(),
-                        cap.totalSlotCount(),
-                        cap.operationalSlotCount(),
-                        cap.readyBatteryCount(),
-                        observedAt,
-                        cap.note(),
-                        now
-                ));
-            }
-            for (ServicePriceWriteSpec price : serviceSpec.prices()) {
-                priceEntities.add(ServicePriceJpaEntity.create(
-                        UUID.randomUUID(),
-                        serviceId,
-                        price.priceType(),
-                        price.money().amount(),
-                        price.money().currency(),
-                        price.startTime(),
-                        price.endTime(),
-                        price.description(),
-                        now
-                ));
-            }
+
+            collectChargingEntities(serviceId, serviceSpec.chargingCapabilities(), connectorIdByCode, now,
+                    chargingEntities);
+            collectSwapEntities(serviceId, serviceSpec.swapCapabilities(), now, swapEntities);
+            collectPriceEntities(serviceId, serviceSpec.prices(), now, priceEntities);
         }
 
         if (!serviceEntities.isEmpty()) {
@@ -335,6 +396,88 @@ public class StationWritePersistenceAdapter implements StationWritePort {
         }
         if (!priceEntities.isEmpty()) {
             servicePriceJpaRepository.saveAll(priceEntities);
+        }
+    }
+
+    private static void collectChargingEntities(
+            UUID serviceId,
+            List<ChargingCapabilityWriteSpec> capabilities,
+            Map<String, Short> connectorIdByCode,
+            Instant now,
+            List<ChargingCapabilityJpaEntity> target
+    ) {
+        for (ChargingCapabilityWriteSpec cap : capabilities) {
+            Short connectorTypeId = cap.connectorTypeCode() == null
+                    ? null
+                    : connectorIdByCode.get(cap.connectorTypeCode());
+            Instant observedAt = cap.availabilityObservedAt() != null
+                    ? cap.availabilityObservedAt()
+                    : (cap.availablePortCount() != null ? now : null);
+
+            target.add(ChargingCapabilityJpaEntity.create(
+                    UUID.randomUUID(),
+                    serviceId,
+                    connectorTypeId,
+                    cap.currentType(),
+                    cap.maxPowerKw(),
+                    cap.totalChargerCount(),
+                    cap.operationalChargerCount(),
+                    cap.totalPortCount(),
+                    cap.operationalPortCount(),
+                    cap.availablePortCount(),
+                    observedAt,
+                    cap.note(),
+                    now
+            ));
+        }
+    }
+
+    private static void collectSwapEntities(
+            UUID serviceId,
+            List<SwapCapabilityWriteSpec> capabilities,
+            Instant now,
+            List<SwapCapabilityJpaEntity> target
+    ) {
+        for (SwapCapabilityWriteSpec cap : capabilities) {
+            Instant observedAt = cap.availabilityObservedAt() != null
+                    ? cap.availabilityObservedAt()
+                    : (cap.readyBatteryCount() != null ? now : null);
+
+            target.add(SwapCapabilityJpaEntity.create(
+                    UUID.randomUUID(),
+                    serviceId,
+                    cap.compatibleBatteryType(),
+                    cap.batteryCapacityKwh(),
+                    cap.totalCabinetCount(),
+                    cap.operationalCabinetCount(),
+                    cap.totalSlotCount(),
+                    cap.operationalSlotCount(),
+                    cap.readyBatteryCount(),
+                    observedAt,
+                    cap.note(),
+                    now
+            ));
+        }
+    }
+
+    private static void collectPriceEntities(
+            UUID serviceId,
+            List<ServicePriceWriteSpec> prices,
+            Instant now,
+            List<ServicePriceJpaEntity> target
+    ) {
+        for (ServicePriceWriteSpec price : prices) {
+            target.add(ServicePriceJpaEntity.create(
+                    UUID.randomUUID(),
+                    serviceId,
+                    price.priceType(),
+                    price.money().amount(),
+                    price.money().currency(),
+                    price.startTime(),
+                    price.endTime(),
+                    price.description(),
+                    now
+            ));
         }
     }
 
@@ -356,6 +499,7 @@ public class StationWritePersistenceAdapter implements StationWritePort {
                 ));
             }
         }
+
         return entities;
     }
 

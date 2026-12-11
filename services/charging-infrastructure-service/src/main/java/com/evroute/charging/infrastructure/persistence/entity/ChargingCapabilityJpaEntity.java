@@ -1,5 +1,6 @@
 package com.evroute.charging.infrastructure.persistence.entity;
 
+import com.evroute.charging.common.error.DomainException;
 import com.evroute.charging.domain.enums.ChargingCurrentType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -98,6 +99,45 @@ public class ChargingCapabilityJpaEntity {
         entity.note = note;
         entity.createdAt = now;
         entity.updatedAt = now;
+
         return entity;
+    }
+
+    public void updateAvailability(
+            Integer newOperationalPortCount,
+            Integer newAvailablePortCount,
+            Instant observedAt,
+            Instant now
+    ) {
+        Integer effectiveOperational = newOperationalPortCount != null
+                ? newOperationalPortCount
+                : this.operationalPortCount;
+
+        if (this.totalPortCount != null && effectiveOperational != null
+                && effectiveOperational > this.totalPortCount) {
+            throw DomainException.invalidField(
+                    "operationalPortCount",
+                    "không được vượt quá totalPortCount (" + this.totalPortCount + ")"
+            );
+        }
+        if (effectiveOperational != null && newAvailablePortCount != null
+                && newAvailablePortCount > effectiveOperational) {
+            throw DomainException.invalidField(
+                    "availablePortCount",
+                    "không được vượt quá operationalPortCount (" + effectiveOperational + ")"
+            );
+        }
+        if (this.totalPortCount != null && newAvailablePortCount != null
+                && newAvailablePortCount > this.totalPortCount) {
+            throw DomainException.invalidField(
+                    "availablePortCount",
+                    "không được vượt quá totalPortCount (" + this.totalPortCount + ")"
+            );
+        }
+
+        this.operationalPortCount = effectiveOperational;
+        this.availablePortCount = newAvailablePortCount;
+        this.availabilityObservedAt = observedAt;
+        this.updatedAt = now;
     }
 }

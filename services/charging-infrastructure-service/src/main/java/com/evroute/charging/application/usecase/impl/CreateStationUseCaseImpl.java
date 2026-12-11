@@ -3,10 +3,15 @@ package com.evroute.charging.application.usecase.impl;
 import com.evroute.charging.application.dto.CreateStationCommand;
 import com.evroute.charging.application.usecase.CreateStationUseCase;
 import com.evroute.charging.common.error.DomainException;
+import com.evroute.charging.domain.enums.StationAvailabilityEventSourceAction;
+import com.evroute.charging.domain.enums.StationProfileEventSourceAction;
 import com.evroute.charging.domain.error.ChargingErrorCode;
+import com.evroute.charging.domain.event.StationProfileChangedEvent;
 import com.evroute.charging.domain.model.projection.StationDetail;
 import com.evroute.charging.domain.port.out.StationDetailPort;
+import com.evroute.charging.domain.port.out.StationEventPublisherPort;
 import com.evroute.charging.domain.port.out.StationWritePort;
+import com.evroute.charging.domain.service.StationEventFactory;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +26,8 @@ public class CreateStationUseCaseImpl implements CreateStationUseCase {
 
     private final StationWritePort stationWritePort;
     private final StationDetailPort stationDetailPort;
+    private final StationEventFactory stationEventFactory;
+    private final StationEventPublisherPort stationEventPublisherPort;
     private final Clock clock;
 
     @Override
@@ -29,9 +36,38 @@ public class CreateStationUseCaseImpl implements CreateStationUseCase {
         if (command == null) {
             throw DomainException.invalidField("station", "nội dung tạo trạm không được để trống");
         }
+
         Instant now = Instant.now(clock);
         UUID stationId = stationWritePort.createStation(command.spec(), now);
-        return stationDetailPort.findStationDetailById(stationId, now)
+
+        StationDetail detail = stationDetailPort.findStationDetailById(stationId, now)
                 .orElseThrow(() -> new DomainException(ChargingErrorCode.STATION_NOT_FOUND));
+
+        publishStationEvents(command, detail, now);
+
+        return detail;
+    }
+
+    private void publishStationEvents(CreateStationCommand command, StationDetail detail, Instant now) {
+        boolean lowConfidence = stationEventFactory.hasLowCoordinateConfidence(command.spec().note());
+        StationProfileChangedEvent profileEvent = stationEventFactory.buildProfileChangedEvent(
+                detail,
+                lowConfidence,
+                StationProfileEventSourceAction.CREATED,
+                now
+        );
+        stationEventPublisherPort.publishStationProfileChanged(profileEvent);
+
+        if (!stationEventFactory.hasInitialAvailability(command.spec())) {
+            return;
+        }
+
+        stationDetailPort.findStationAvailabilityById(detail.summary().id(), now)
+                .map(availability -> stationEventFactory.buildAvailabilityChangedEvent(
+                        availability,
+                        StationAvailabilityEventSourceAction.AVAILABILITY_UPDATED,
+                        now
+                ))
+                .ifPresent(stationEventPublisherPort::publishStationAvailabilityChanged);
     }
 }
