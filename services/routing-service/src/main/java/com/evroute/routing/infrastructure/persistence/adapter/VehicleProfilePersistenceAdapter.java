@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
@@ -21,6 +22,12 @@ public class VehicleProfilePersistenceAdapter implements VehicleProfileQueryPort
         return vehicleProfileJpaRepository.findByActiveTrueOrderByIdAsc().stream()
                 .map(VehicleProfilePersistenceAdapter::toDomain)
                 .toList();
+    }
+
+    @Override
+    public Optional<VehicleProfile> findActiveByCode(VehicleProfileCode code) {
+        return vehicleProfileJpaRepository.findByCodeAndActiveTrue(code.name())
+                .map(VehicleProfilePersistenceAdapter::toDomain);
     }
 
     private static VehicleProfile toDomain(VehicleProfileJpaEntity entity) {
