@@ -1,8 +1,7 @@
 package com.evroute.charging.application.usecase.impl;
 
-import com.evroute.charging.application.usecase.GetHealthUseCase;
-
 import com.evroute.charging.application.dto.HealthStatusResult;
+import com.evroute.charging.application.usecase.GetHealthUseCase;
 import com.evroute.charging.common.error.CommonErrorCode;
 import com.evroute.charging.common.error.DomainException;
 import com.evroute.charging.domain.port.out.DatabaseHealthPort;
@@ -30,6 +29,7 @@ public class GetHealthUseCaseImpl implements GetHealthUseCase {
                     "Cơ sở dữ liệu hạ tầng sạc tạm thời không khả dụng."
             );
         }
+
         return new HealthStatusResult(STATUS_OK, SERVICE_NAME, Instant.now(clock));
     }
 }

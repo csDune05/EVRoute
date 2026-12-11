@@ -24,6 +24,7 @@ public record ServicePrice(
         Objects.requireNonNull(priceType, "priceType must not be null");
         Objects.requireNonNull(money, "money must not be null");
         Objects.requireNonNull(updatedAt, "updatedAt must not be null");
+
         if ((startTime == null) != (endTime == null)) {
             throw DomainException.invalidField(
                     "servicePrice",

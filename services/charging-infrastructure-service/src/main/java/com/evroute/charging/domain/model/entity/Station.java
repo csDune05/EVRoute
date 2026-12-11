@@ -36,12 +36,14 @@ public record Station(
         Objects.requireNonNull(status, "status must not be null");
         Objects.requireNonNull(createdAt, "createdAt must not be null");
         Objects.requireNonNull(updatedAt, "updatedAt must not be null");
+
         if (status == StationStatus.ACTIVE && location == null) {
             throw DomainException.invalidField(
                     "location",
                     "trạm ở trạng thái ACTIVE bắt buộc phải có tọa độ hợp lệ"
             );
         }
+
         openingHours = openingHours == null ? List.of() : List.copyOf(openingHours);
     }
 

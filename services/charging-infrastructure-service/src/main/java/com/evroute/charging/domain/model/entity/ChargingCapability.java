@@ -35,9 +35,11 @@ public record ChargingCapability(
         Objects.requireNonNull(availabilityFreshness, "availabilityFreshness must not be null");
         Objects.requireNonNull(createdAt, "createdAt must not be null");
         Objects.requireNonNull(updatedAt, "updatedAt must not be null");
+
         if (maxPowerKw != null && maxPowerKw.compareTo(BigDecimal.ZERO) <= 0) {
             throw DomainException.invalidField("maxPowerKw", "phải lớn hơn 0");
         }
+
         validateCountHierarchy(totalChargerCount, operationalChargerCount, null, "chargerCount");
         validateCountHierarchy(totalPortCount, operationalPortCount, availablePortCount, "portCount");
     }
@@ -57,6 +59,7 @@ public record ChargingCapability(
         if (available != null && available < 0) {
             throw DomainException.invalidField(field, "available không được âm");
         }
+
         if (total != null && operational != null && operational > total) {
             throw DomainException.invalidField(field, "operational không được vượt quá total");
         }

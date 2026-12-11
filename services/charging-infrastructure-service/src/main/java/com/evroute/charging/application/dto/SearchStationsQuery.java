@@ -19,6 +19,7 @@ public record SearchStationsQuery(
     public SearchStationsQuery {
         criteria = criteria == null ? StationFilterCriteria.builder().build() : criteria;
         sort = sort == null ? StationSort.DEFAULT : sort;
+
         List<FieldViolation> violations = new ArrayList<>();
         if (page < 0) {
             violations.add(new FieldViolation("page", "phải lớn hơn hoặc bằng 0"));
@@ -30,6 +31,7 @@ public record SearchStationsQuery(
                             + ", " + ChargingQueryLimits.MAX_PAGE_SIZE + "]"
             ));
         }
+
         if (!violations.isEmpty()) {
             throw DomainException.invalidFields(violations);
         }

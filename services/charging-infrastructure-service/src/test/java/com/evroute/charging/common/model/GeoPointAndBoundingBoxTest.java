@@ -26,6 +26,7 @@ class GeoPointAndBoundingBoxTest {
                     assertThat(domainEx.errorCode().code()).isEqualTo("INVALID_REQUEST");
                     assertThat(domainEx.violations()).extracting(v -> v.field()).containsExactly("latitude");
                 });
+
         assertThatThrownBy(() -> new GeoPoint(21.0, 180.5))
                 .isInstanceOf(DomainException.class);
     }

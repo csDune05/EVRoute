@@ -34,9 +34,11 @@ public class DomainException extends RuntimeException {
         if (violations == null || violations.isEmpty()) {
             return new DomainException(CommonErrorCode.INVALID_REQUEST);
         }
+
         String detail = violations.size() == 1
                 ? violations.getFirst().field() + ": " + violations.getFirst().message()
                 : "Request có " + violations.size() + " tham số không hợp lệ.";
+
         return new DomainException(CommonErrorCode.INVALID_REQUEST, detail, violations);
     }
 

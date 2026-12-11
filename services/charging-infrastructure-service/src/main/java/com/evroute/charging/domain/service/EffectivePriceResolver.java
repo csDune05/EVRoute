@@ -43,6 +43,7 @@ public class EffectivePriceResolver {
         for (Map.Entry<ServicePriceType, Money> entry : lowestByType.entrySet()) {
             summaries.add(new PriceSummary(entry.getKey(), entry.getValue()));
         }
+
         return List.copyOf(summaries);
     }
 
@@ -52,12 +53,14 @@ public class EffectivePriceResolver {
 
         LocalTime start = price.startTime();
         LocalTime end = price.endTime();
+
         if (start == null || end == null || start.equals(end)) {
             return true;
         }
         if (start.isBefore(end)) {
             return !localTime.isBefore(start) && localTime.isBefore(end);
         }
+
         return !localTime.isBefore(start) || localTime.isBefore(end);
     }
 }

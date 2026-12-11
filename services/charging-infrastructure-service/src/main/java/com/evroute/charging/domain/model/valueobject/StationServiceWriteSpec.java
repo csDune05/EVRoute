@@ -25,6 +25,7 @@ public record StationServiceWriteSpec(
         prices = prices == null ? List.of() : List.copyOf(prices);
 
         List<FieldViolation> violations = new ArrayList<>();
+
         if (operatorId == null) {
             violations.add(new FieldViolation("operatorId", "không được để trống"));
         }
@@ -41,6 +42,7 @@ public record StationServiceWriteSpec(
                     "dịch vụ sạc điện không được khai báo swapCapabilities"
             ));
         }
+
         if (!violations.isEmpty()) {
             throw DomainException.invalidFields(violations);
         }

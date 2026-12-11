@@ -27,6 +27,7 @@ public record PageMetadata(
         int totalPages = totalElements == 0 ? 0 : (int) ((totalElements + size - 1) / size);
         boolean first = page == 0;
         boolean last = totalPages == 0 || page >= totalPages - 1;
+
         return new PageMetadata(page, size, totalElements, totalPages, first, last);
     }
 }

@@ -64,6 +64,7 @@ public class StationStatisticsQuery {
                 """.formatted(filter.whereClause(), serviceScope);
 
         TotalsRow row = jdbcTemplate.queryForObject(sql, filter.params(), TOTALS_ROW_MAPPER);
+
         return row != null ? row : new TotalsRow(0L, 0L);
     }
 
@@ -74,6 +75,7 @@ public class StationStatisticsQuery {
     ) {
         SqlFilterFragment filter = filterSqlBuilder.buildWhereClause(criteria, evaluationTime, false);
         String sql = buildBucketsSql(groupBy, filter.whereClause(), criteria);
+
         return jdbcTemplate.query(sql, filter.params(), BUCKET_ROW_MAPPER);
     }
 
@@ -89,6 +91,7 @@ public class StationStatisticsQuery {
         params.addValue("cellSizeMeters", cellSizeMeters);
 
         String sql = buildDensitySql(filter.whereClause());
+
         return jdbcTemplate.query(sql, params, DENSITY_CELL_MAPPER);
     }
 
@@ -238,6 +241,7 @@ public class StationStatisticsQuery {
         if (boundingBox.equals(criteria.boundingBox())) {
             return criteria;
         }
+
         return StationFilterCriteria.builder()
                 .searchQuery(criteria.searchQuery())
                 .boundingBox(boundingBox)

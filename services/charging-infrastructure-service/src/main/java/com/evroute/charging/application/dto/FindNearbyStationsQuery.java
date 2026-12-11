@@ -19,6 +19,7 @@ public record FindNearbyStationsQuery(
 
     public FindNearbyStationsQuery {
         criteria = criteria == null ? StationFilterCriteria.builder().build() : criteria;
+
         List<FieldViolation> violations = new ArrayList<>();
         if (origin == null) {
             violations.add(new FieldViolation("origin", "tọa độ trung tâm là bắt buộc"));
@@ -41,6 +42,7 @@ public record FindNearbyStationsQuery(
                             + ", " + ChargingQueryLimits.MAX_PAGE_SIZE + "]"
             ));
         }
+
         if (!violations.isEmpty()) {
             throw DomainException.invalidFields(violations);
         }

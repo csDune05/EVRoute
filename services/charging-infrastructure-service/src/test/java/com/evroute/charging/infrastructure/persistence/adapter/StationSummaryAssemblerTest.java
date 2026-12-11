@@ -58,6 +58,7 @@ class StationSummaryAssemblerTest {
         UUID operatorId = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd");
 
         StationCoreRow core = sampleCoreRow(stationId, StationStatus.ACTIVE);
+
         List<StationServiceRow> services = List.of(
                 new StationServiceRow(
                         chargingServiceId, stationId, operatorId, "VinFast",
@@ -70,6 +71,7 @@ class StationSummaryAssemblerTest {
                         EVAL_TIME, EVAL_TIME, EVAL_TIME
                 )
         );
+
         List<ChargingCapabilityRow> chargingRows = List.of(
                 new ChargingCapabilityRow(
                         UUID.randomUUID(), chargingServiceId, stationId,
@@ -82,6 +84,7 @@ class StationSummaryAssemblerTest {
                         2, 2, 2, 2, null, null, EVAL_TIME, EVAL_TIME
                 )
         );
+
         List<SwapCapabilityRow> swapRows = List.of(
                 new SwapCapabilityRow(
                         UUID.randomUUID(), swapServiceId, stationId,
@@ -89,6 +92,7 @@ class StationSummaryAssemblerTest {
                         1, 1, 12, 12, 5, EVAL_TIME.minus(Duration.ofMinutes(30)), EVAL_TIME, EVAL_TIME
                 )
         );
+
         List<ServicePriceRow> priceRows = List.of(
                 new ServicePriceRow(
                         UUID.randomUUID(), chargingServiceId, stationId,
@@ -106,6 +110,7 @@ class StationSummaryAssemblerTest {
                         null, null, "Đổi 1 pin", EVAL_TIME
                 )
         );
+
         List<OpeningPeriodRow> openingRows = List.of(
                 new OpeningPeriodRow(
                         stationId, DayOfWeekCode.TUESDAY, 1, OpeningPeriodType.TIME_RANGE,
@@ -139,12 +144,14 @@ class StationSummaryAssemblerTest {
                 .isEqualTo(AvailabilityState.AVAILABLE);
         assertThat(detail.services().getFirst().chargingCapabilities().get(0).availabilityFreshness())
                 .isEqualTo(AvailabilityFreshness.FRESH);
+
         // Null availablePortCount stays null and maps to UNKNOWN, never fabricated as 0
         assertThat(detail.services().getFirst().chargingCapabilities().get(1).availablePortCount()).isNull();
         assertThat(detail.services().getFirst().chargingCapabilities().get(1).availabilityState())
                 .isEqualTo(AvailabilityState.UNKNOWN);
         assertThat(detail.services().getFirst().chargingCapabilities().get(1).availabilityFreshness())
                 .isEqualTo(AvailabilityFreshness.UNKNOWN);
+
         // Observed 30 min ago with 15-min TTL -> STALE -> state UNKNOWN
         assertThat(detail.services().get(1).batterySwapCapabilities().getFirst().availabilityFreshness())
                 .isEqualTo(AvailabilityFreshness.STALE);
@@ -201,9 +208,11 @@ class StationSummaryAssemblerTest {
         assertThat(availability.stationId()).isEqualTo(stationId);
         assertThat(availability.stationStatus()).isEqualTo(StationStatus.ACTIVE);
         assertThat(availability.generatedAt()).isEqualTo(EVAL_TIME);
+
         // One FULL + one UNKNOWN -> service & station rollup to UNKNOWN (cannot assume all full)
         assertThat(availability.state()).isEqualTo(AvailabilityState.UNKNOWN);
         assertThat(availability.services()).hasSize(1);
+
         List<ChargingAvailabilityItem> items = availability.services().getFirst().charging();
         assertThat(items.get(0).state()).isEqualTo(AvailabilityState.FULL);
         assertThat(items.get(0).freshness()).isEqualTo(AvailabilityFreshness.FRESH);

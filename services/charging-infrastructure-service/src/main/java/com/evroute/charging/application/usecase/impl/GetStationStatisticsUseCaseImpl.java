@@ -25,6 +25,7 @@ public class GetStationStatisticsUseCaseImpl implements GetStationStatisticsUseC
         if (query == null) {
             throw DomainException.invalidField("query", "tham số truy vấn không được rỗng");
         }
+
         return stationStatisticsPort.getStationStatistics(
                 query.groupBy(),
                 query.criteria(),

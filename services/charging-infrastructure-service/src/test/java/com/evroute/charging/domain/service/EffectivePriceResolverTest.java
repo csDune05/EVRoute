@@ -18,6 +18,7 @@ class EffectivePriceResolverTest {
 
     private static final String HANOI_TZ = "Asia/Ho_Chi_Minh";
     private static final Instant UPDATED_AT = Instant.parse("2026-12-01T00:00:00Z");
+
     private final EffectivePriceResolver resolver = new EffectivePriceResolver();
 
     @Test

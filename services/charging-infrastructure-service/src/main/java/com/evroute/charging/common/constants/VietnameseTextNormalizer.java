@@ -21,13 +21,16 @@ public final class VietnameseTextNormalizer {
         if (input == null) {
             return "";
         }
+
         String trimmed = input.trim().toLowerCase(Locale.ROOT);
         if (trimmed.isEmpty()) {
             return "";
         }
+
         String replacedD = trimmed.replace('đ', 'd');
         String decomposed = Normalizer.normalize(replacedD, Normalizer.Form.NFD);
         String stripped = COMBINING_MARKS.matcher(decomposed).replaceAll("");
+
         return WHITESPACE.matcher(stripped).replaceAll(" ");
     }
 
@@ -35,6 +38,7 @@ public final class VietnameseTextNormalizer {
         if (normalizedText == null || normalizedText.isEmpty()) {
             return "";
         }
+
         return normalizedText
                 .replace("\\", "\\\\")
                 .replace("%", "\\%")

@@ -31,6 +31,7 @@ public class CorsConfig {
 
         FilterRegistrationBean<CorsFilter> registration = new FilterRegistrationBean<>(new CorsFilter(source));
         registration.setOrder(CORS_FILTER_ORDER);
+
         return registration;
     }
 }

@@ -1,8 +1,7 @@
 package com.evroute.charging.application.usecase.impl;
 
-import com.evroute.charging.application.usecase.ListOperatorsUseCase;
-
 import com.evroute.charging.application.dto.ListOperatorsQuery;
+import com.evroute.charging.application.usecase.ListOperatorsUseCase;
 import com.evroute.charging.domain.model.entity.Operator;
 import com.evroute.charging.domain.port.out.ReferenceDataQueryPort;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +21,7 @@ public class ListOperatorsUseCaseImpl implements ListOperatorsUseCase {
     @Transactional(readOnly = true)
     public List<Operator> execute(ListOperatorsQuery query) {
         Objects.requireNonNull(query, "query must not be null");
+
         return referenceDataQueryPort.findOperators(query.prefixQuery());
     }
 }

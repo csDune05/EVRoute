@@ -22,6 +22,7 @@ public record StationSort(
         if (raw == null || raw.isBlank()) {
             return DEFAULT;
         }
+
         return switch (raw.trim()) {
             case "name,asc" -> new StationSort(StationSortField.NAME, SortDirection.ASC);
             case "name,desc" -> new StationSort(StationSortField.NAME, SortDirection.DESC);

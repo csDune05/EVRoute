@@ -44,6 +44,7 @@ public class StationFilterParamParser {
         validatePagination(page, size, violations);
 
         throwIfInvalid(violations);
+
         return new SearchStationsQuery(criteria, sort, page, size);
     }
 
@@ -64,6 +65,7 @@ public class StationFilterParamParser {
         }
 
         throwIfInvalid(violations);
+
         return new GetStationMapPinsQuery(criteria, limit);
     }
 
@@ -101,6 +103,7 @@ public class StationFilterParamParser {
         validatePagination(page, size, violations);
 
         throwIfInvalid(violations);
+
         return new FindNearbyStationsQuery(origin, radiusMeters, criteria, page, size);
     }
 
@@ -113,7 +116,9 @@ public class StationFilterParamParser {
                 groupByRaw, StationStatisticDimension.class, "groupBy", violations
         );
         StationFilterCriteria criteria = parseCriteria(raw, false, violations);
+
         throwIfInvalid(violations);
+
         return new GetStationStatisticsQuery(groupBy, criteria);
     }
 
@@ -137,7 +142,9 @@ public class StationFilterParamParser {
             ));
         }
         StationFilterCriteria criteria = parseCriteria(raw, true, violations);
+
         throwIfInvalid(violations);
+
         return new GetStationDensityQuery(criteria.boundingBox(), cellSizeMeters, criteria);
     }
 
@@ -147,7 +154,9 @@ public class StationFilterParamParser {
     ) {
         List<FieldViolation> violations = new ArrayList<>();
         StationFilterCriteria criteria = parseCriteria(raw, bboxRequired, violations);
+
         throwIfInvalid(violations);
+
         return criteria;
     }
 
@@ -189,6 +198,7 @@ public class StationFilterParamParser {
         if (!violations.isEmpty()) {
             return null;
         }
+
         return StationFilterCriteria.builder()
                 .searchQuery(searchQuery)
                 .boundingBox(boundingBox)
@@ -212,6 +222,7 @@ public class StationFilterParamParser {
         if (raw == null) {
             return null;
         }
+
         String trimmed = raw.trim();
         if (trimmed.length() < ChargingQueryLimits.MIN_SEARCH_QUERY_LENGTH
                 || trimmed.length() > ChargingQueryLimits.MAX_SEARCH_QUERY_LENGTH) {
@@ -222,6 +233,7 @@ public class StationFilterParamParser {
             ));
             return null;
         }
+
         return trimmed;
     }
 
@@ -236,6 +248,7 @@ public class StationFilterParamParser {
             }
             return null;
         }
+
         try {
             return BoundingBox.parse(raw);
         } catch (DomainException ex) {
@@ -256,6 +269,7 @@ public class StationFilterParamParser {
             ));
             return List.of();
         }
+
         List<Integer> ids = new ArrayList<>(tokens.size());
         for (String token : tokens) {
             try {
@@ -273,6 +287,7 @@ public class StationFilterParamParser {
                 return List.of();
             }
         }
+
         return List.copyOf(ids);
     }
 
@@ -288,6 +303,7 @@ public class StationFilterParamParser {
             ));
             return List.of();
         }
+
         List<UUID> ids = new ArrayList<>(tokens.size());
         for (String token : tokens) {
             try {
@@ -297,6 +313,7 @@ public class StationFilterParamParser {
                 return List.of();
             }
         }
+
         return List.copyOf(ids);
     }
 
@@ -312,6 +329,7 @@ public class StationFilterParamParser {
             ));
             return List.of();
         }
+
         Set<String> unique = new LinkedHashSet<>();
         for (String token : tokens) {
             if (token.isBlank() || token.length() > ChargingQueryLimits.MAX_CONNECTOR_CODE_LENGTH) {
@@ -324,6 +342,7 @@ public class StationFilterParamParser {
             }
             unique.add(token);
         }
+
         return List.copyOf(unique);
     }
 
@@ -337,6 +356,7 @@ public class StationFilterParamParser {
         if (tokens.isEmpty()) {
             return Set.of();
         }
+
         Set<E> result = new LinkedHashSet<>();
         for (String token : tokens) {
             try {
@@ -346,6 +366,7 @@ public class StationFilterParamParser {
                 return Set.of();
             }
         }
+
         return Set.copyOf(result);
     }
 
@@ -359,6 +380,7 @@ public class StationFilterParamParser {
             violations.add(new FieldViolation(field, "tham số bắt buộc không được để trống"));
             return null;
         }
+
         try {
             return Enum.valueOf(enumClass, raw.trim());
         } catch (IllegalArgumentException ex) {
@@ -376,6 +398,7 @@ public class StationFilterParamParser {
         if (raw == null || raw.isBlank()) {
             return null;
         }
+
         try {
             return Enum.valueOf(enumClass, raw.trim());
         } catch (IllegalArgumentException ex) {
@@ -392,6 +415,7 @@ public class StationFilterParamParser {
         if (raw == null || raw.isBlank()) {
             return null;
         }
+
         try {
             return new BigDecimal(raw.trim());
         } catch (NumberFormatException ex) {
@@ -408,6 +432,7 @@ public class StationFilterParamParser {
         if (raw == null || raw.isBlank()) {
             return null;
         }
+
         String trimmed = raw.trim();
         if ("true".equalsIgnoreCase(trimmed)) {
             return Boolean.TRUE;
@@ -415,6 +440,7 @@ public class StationFilterParamParser {
         if ("false".equalsIgnoreCase(trimmed)) {
             return Boolean.FALSE;
         }
+
         violations.add(new FieldViolation(field, "phải là giá trị boolean (true hoặc false)"));
         return null;
     }
@@ -428,6 +454,7 @@ public class StationFilterParamParser {
             violations.add(new FieldViolation(field, "tham số bắt buộc không được để trống"));
             return null;
         }
+
         try {
             double value = Double.parseDouble(raw.trim());
             if (!Double.isFinite(value)) {
@@ -449,6 +476,7 @@ public class StationFilterParamParser {
         if (latitude == null || longitude == null) {
             return null;
         }
+
         boolean valid = true;
         if (latitude < GeoConstants.MIN_LATITUDE || latitude > GeoConstants.MAX_LATITUDE) {
             violations.add(new FieldViolation("latitude", "phải nằm trong khoảng [-90, 90]"));
@@ -458,6 +486,7 @@ public class StationFilterParamParser {
             violations.add(new FieldViolation("longitude", "phải nằm trong khoảng [-180, 180]"));
             valid = false;
         }
+
         return valid ? new GeoPoint(latitude, longitude) : null;
     }
 
@@ -470,6 +499,7 @@ public class StationFilterParamParser {
         if (raw == null || raw.isBlank()) {
             return defaultValue;
         }
+
         try {
             return Integer.parseInt(raw.trim());
         } catch (NumberFormatException ex) {
@@ -525,6 +555,7 @@ public class StationFilterParamParser {
         if (rawValues == null || rawValues.isEmpty()) {
             return List.of();
         }
+
         List<String> tokens = new ArrayList<>();
         for (String item : rawValues) {
             if (item == null || item.isBlank()) {
@@ -537,6 +568,7 @@ public class StationFilterParamParser {
                 }
             }
         }
+
         return tokens;
     }
 

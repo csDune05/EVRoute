@@ -109,6 +109,7 @@ public class StationFilterSqlBuilder {
         if (!criteria.hasServiceOrCapabilityOrPriceFilter()) {
             return "";
         }
+
         StringBuilder clause = new StringBuilder();
         if (!criteria.operatorIds().isEmpty()) {
             clause.append(" AND ss.operator_id IN (:operatorIds)");
@@ -123,6 +124,7 @@ public class StationFilterSqlBuilder {
                     .append(buildCapabilityScopeClause(criteria))
                     .append(")");
         }
+
         return clause.toString();
     }
 
@@ -130,6 +132,7 @@ public class StationFilterSqlBuilder {
         if (!criteria.hasChargingCapabilityFilter()) {
             return "";
         }
+
         StringBuilder clause = new StringBuilder();
         if (!criteria.connectorTypeCodes().isEmpty()) {
             clause.append(" AND UPPER(ct.code) IN (:connectorTypeCodes)");
@@ -143,6 +146,7 @@ public class StationFilterSqlBuilder {
         if (criteria.maxPowerKw() != null) {
             clause.append(" AND cc.max_power_kw <= :maxPowerKw");
         }
+
         return clause.toString();
     }
 
@@ -154,11 +158,13 @@ public class StationFilterSqlBuilder {
         if (bbox == null) {
             return;
         }
+
         where.append(" AND s.geom IS NOT NULL")
                 .append(" AND ST_Intersects(s.geom,")
                 .append(" ST_MakeEnvelope(:bboxMinLon, :bboxMinLat, :bboxMaxLon, :bboxMaxLat, ")
                 .append(GeoConstants.SRID_WGS84)
                 .append("))");
+
         params.addValue("bboxMinLon", bbox.minLongitude());
         params.addValue("bboxMinLat", bbox.minLatitude());
         params.addValue("bboxMaxLon", bbox.maxLongitude());
@@ -173,6 +179,7 @@ public class StationFilterSqlBuilder {
         if (areaIds.isEmpty()) {
             return;
         }
+
         where.append(" AND s.administrative_area_id IN (:administrativeAreaIds)");
         params.addValue("administrativeAreaIds", areaIds);
     }
@@ -185,6 +192,7 @@ public class StationFilterSqlBuilder {
         if (normalizedSearchQuery == null || normalizedSearchQuery.isBlank()) {
             return;
         }
+
         String escaped = VietnameseTextNormalizer.escapeLikePattern(normalizedSearchQuery);
         where.append("""
                  AND (
@@ -196,6 +204,7 @@ public class StationFilterSqlBuilder {
                      ) LIKE :searchPattern ESCAPE '\\'
                  )
                 """);
+
         params.addValue("vnAccented", VietnameseTextNormalizer.SQL_VIETNAMESE_ACCENTED);
         params.addValue("vnAscii", VietnameseTextNormalizer.SQL_VIETNAMESE_ASCII);
         params.addValue("searchPattern", "%" + escaped + "%");
@@ -209,6 +218,7 @@ public class StationFilterSqlBuilder {
         if (!criteria.hasServiceOrCapabilityOrPriceFilter()) {
             return;
         }
+
         where.append(" AND EXISTS (SELECT 1 FROM station_services ss WHERE ss.station_id = s.id");
 
         if (!criteria.operatorIds().isEmpty()) {
@@ -313,6 +323,7 @@ public class StationFilterSqlBuilder {
         if (openNow == null) {
             return;
         }
+
         if (Boolean.TRUE.equals(openNow)) {
             if (includeUnknownOpeningHours) {
                 where.append(" AND (")

@@ -62,6 +62,7 @@ public class StationSearchPersistenceAdapter implements StationSearchPort {
         }
 
         List<StationSummary> summaries = assembleSummaries(coreRows, evaluationTime);
+
         return new PageResult<>(summaries, metadata);
     }
 
@@ -135,10 +136,12 @@ public class StationSearchPersistenceAdapter implements StationSearchPort {
 
         List<StationSummary> summaries = assembleSummaries(coreRows, evaluationTime);
         List<NearbyStationSummary> nearbyItems = new ArrayList<>(summaries.size());
+
         for (int i = 0; i < summaries.size(); i++) {
             Double distance = coreRows.get(i).distanceMeters();
             nearbyItems.add(new NearbyStationSummary(summaries.get(i), distance != null ? distance : 0.0));
         }
+
         return new PageResult<>(nearbyItems, metadata);
     }
 
@@ -176,6 +179,7 @@ public class StationSearchPersistenceAdapter implements StationSearchPort {
                     evaluationTime
             ));
         }
+
         return summaries;
     }
 }

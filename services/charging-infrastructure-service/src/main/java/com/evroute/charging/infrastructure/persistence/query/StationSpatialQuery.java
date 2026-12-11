@@ -101,6 +101,7 @@ public class StationSpatialQuery {
         SqlFilterFragment filter = filterSqlBuilder.buildWhereClause(criteria, evaluationTime, false);
         String sql = "SELECT COUNT(*) FROM stations s " + filter.whereClause();
         Long count = jdbcTemplate.queryForObject(sql, filter.params(), Long.class);
+
         return count != null ? count : 0L;
     }
 
@@ -134,6 +135,7 @@ public class StationSpatialQuery {
         SqlFilterFragment filter = filterSqlBuilder.buildWhereClause(criteria, evaluationTime, true);
         String sql = "SELECT COUNT(*) FROM stations s " + filter.whereClause();
         Long count = jdbcTemplate.queryForObject(sql, filter.params(), Long.class);
+
         return count != null ? count : 0L;
     }
 
@@ -182,6 +184,7 @@ public class StationSpatialQuery {
 
         String sql = "SELECT COUNT(*) FROM stations s " + filter.whereClause() + NEARBY_PREDICATE;
         Long count = jdbcTemplate.queryForObject(sql, params, Long.class);
+
         return count != null ? count : 0L;
     }
 
@@ -240,16 +243,19 @@ public class StationSpatialQuery {
         if (sqlArray == null) {
             return List.of();
         }
+
         Object raw = sqlArray.getArray();
         if (!(raw instanceof Object[] values) || values.length == 0) {
             return List.of();
         }
+
         Set<StationServiceType> types = EnumSet.noneOf(StationServiceType.class);
         for (Object value : values) {
             if (value != null) {
                 types.add(StationServiceType.valueOf(value.toString()));
             }
         }
+
         return List.copyOf(types);
     }
 

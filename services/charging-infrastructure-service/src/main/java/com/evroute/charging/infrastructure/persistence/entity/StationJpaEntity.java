@@ -103,6 +103,7 @@ public class StationJpaEntity {
         entity.note = note;
         entity.createdAt = now;
         entity.updatedAt = now;
+
         return entity;
     }
 

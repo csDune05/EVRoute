@@ -66,6 +66,7 @@ public class StationOpeningPeriodJpaEntity {
         entity.periodType = periodType;
         entity.opensAt = opensAt;
         entity.closesAt = closesAt;
+
         return entity;
     }
 }

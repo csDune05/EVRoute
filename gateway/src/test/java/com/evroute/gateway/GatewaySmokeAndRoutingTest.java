@@ -47,27 +47,34 @@ class GatewaySmokeAndRoutingTest {
     @BeforeAll
     static void startStubUpstream() throws IOException {
         stubChargingServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+
         stubChargingServer.createContext("/api/v1/operators", exchange -> {
             LAST_UPSTREAM_PATH.set(exchange.getRequestURI().getPath());
             LAST_UPSTREAM_TRACE_ID.set(exchange.getRequestHeaders().getFirst(TraceConstants.TRACE_ID_HEADER));
+
             byte[] payload = "[{\"name\":\"VinFast\"}]".getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
             exchange.getResponseHeaders().add(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000");
             exchange.sendResponseHeaders(200, payload.length);
+
             try (OutputStream os = exchange.getResponseBody()) {
                 os.write(payload);
             }
         });
+
         stubChargingServer.createContext("/v3/api-docs", exchange -> {
             LAST_UPSTREAM_PATH.set(exchange.getRequestURI().getPath());
             LAST_FORWARDED_PREFIX.set(exchange.getRequestHeaders().getFirst("X-Forwarded-Prefix"));
+
             byte[] payload = "{\"openapi\":\"3.0.1\"}".getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
             exchange.sendResponseHeaders(200, payload.length);
+
             try (OutputStream os = exchange.getResponseBody()) {
                 os.write(payload);
             }
         });
+
         stubChargingServer.start();
 
         try (ServerSocket socket = new ServerSocket(0)) {
@@ -144,6 +151,7 @@ class GatewaySmokeAndRoutingTest {
                         .header(TraceConstants.TRACE_ID_HEADER, "custom-gw-trace"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(TraceConstants.TRACE_ID_HEADER, "custom-gw-trace"));
+
         assertThat(LAST_UPSTREAM_TRACE_ID.get()).isEqualTo("custom-gw-trace");
     }
 

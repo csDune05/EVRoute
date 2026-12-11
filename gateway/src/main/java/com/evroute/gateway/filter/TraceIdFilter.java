@@ -58,6 +58,7 @@ public class TraceIdFilter extends OncePerRequestFilter {
                     ? trimmed
                     : trimmed.substring(0, TraceConstants.MAX_TRACE_ID_LENGTH);
         }
+
         return TraceConstants.generateTraceId();
     }
 
@@ -75,6 +76,7 @@ public class TraceIdFilter extends OncePerRequestFilter {
             if (TraceConstants.TRACE_ID_HEADER.equalsIgnoreCase(name)) {
                 return traceId;
             }
+
             return super.getHeader(name);
         }
 
@@ -83,6 +85,7 @@ public class TraceIdFilter extends OncePerRequestFilter {
             if (TraceConstants.TRACE_ID_HEADER.equalsIgnoreCase(name)) {
                 return Collections.enumeration(List.of(traceId));
             }
+
             return super.getHeaders(name);
         }
 
@@ -95,11 +98,13 @@ public class TraceIdFilter extends OncePerRequestFilter {
                     names.add(existing.nextElement());
                 }
             }
+
             boolean present = names.stream()
                     .anyMatch(TraceConstants.TRACE_ID_HEADER::equalsIgnoreCase);
             if (!present) {
                 names.add(TraceConstants.TRACE_ID_HEADER);
             }
+
             return Collections.enumeration(names);
         }
     }

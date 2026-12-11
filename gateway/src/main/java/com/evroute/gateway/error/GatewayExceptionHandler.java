@@ -36,8 +36,10 @@ public class GatewayExceptionHandler {
         GatewayErrorCode errorCode = isTimeout(ex)
                 ? GatewayErrorCode.GATEWAY_TIMEOUT
                 : GatewayErrorCode.SERVICE_UNAVAILABLE;
+
         log.warn("Upstream call failed [traceId={}, path={}, code={}]: {}",
                 traceId, path, errorCode.code(), ex.getMessage());
+
         return buildResponse(errorCode, request);
     }
 
@@ -48,7 +50,9 @@ public class GatewayExceptionHandler {
     ) {
         String traceId = resolveTraceId(request);
         String path = request != null ? request.getRequestURI() : "unknown";
+
         log.error("Unhandled gateway exception [traceId={}, path={}]", traceId, path, ex);
+
         return buildResponse(GatewayErrorCode.INTERNAL_ERROR, request);
     }
 
@@ -58,6 +62,7 @@ public class GatewayExceptionHandler {
     ) {
         String instance = request != null ? request.getRequestURI() : null;
         ProblemDetailsResponse body = ProblemDetailsResponse.of(errorCode, instance, resolveTraceId(request));
+
         return ResponseEntity.status(errorCode.httpStatus())
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(body);
@@ -71,6 +76,7 @@ public class GatewayExceptionHandler {
             }
             current = current.getCause();
         }
+
         return false;
     }
 
@@ -81,10 +87,12 @@ public class GatewayExceptionHandler {
                 return traceId;
             }
         }
+
         String mdcTrace = MDC.get(TraceConstants.MDC_TRACE_ID_KEY);
         if (mdcTrace != null && !mdcTrace.isBlank()) {
             return mdcTrace;
         }
+
         return TraceConstants.generateTraceId();
     }
 }

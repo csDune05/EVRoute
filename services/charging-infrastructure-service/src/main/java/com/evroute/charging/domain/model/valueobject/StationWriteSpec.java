@@ -56,12 +56,14 @@ public record StationWriteSpec(
         services = services == null ? List.of() : List.copyOf(services);
 
         List<FieldViolation> violations = new ArrayList<>();
+
         validateCoreFields(name, address, location, administrativeAreaId, timezone, phoneNumber, status, note,
                 violations);
         validateOpeningHours(openingHours, violations);
         if (services.isEmpty()) {
             violations.add(new FieldViolation("services", "phải có ít nhất một dịch vụ"));
         }
+
         if (!violations.isEmpty()) {
             throw DomainException.invalidFields(violations);
         }
@@ -94,6 +96,7 @@ public record StationWriteSpec(
                     "trạm ở trạng thái ACTIVE bắt buộc phải có tọa độ hợp lệ"
             ));
         }
+
         if (administrativeAreaId != null && administrativeAreaId < 1) {
             violations.add(new FieldViolation("administrativeAreaId", "phải lớn hơn hoặc bằng 1"));
         }
@@ -118,12 +121,14 @@ public record StationWriteSpec(
                 violations.add(new FieldViolation("openingHours", "phần tử lịch hoạt động không được null"));
                 continue;
             }
+
             if (!seenDays.add(daily.dayOfWeek())) {
                 violations.add(new FieldViolation(
                         "openingHours",
                         "trùng ngày hoạt động " + daily.dayOfWeek()
                 ));
             }
+
             Set<Integer> seenPeriods = new HashSet<>();
             for (OpeningPeriod period : daily.periods()) {
                 if (!seenPeriods.add(period.periodNumber())) {
@@ -162,6 +167,7 @@ public record StationWriteSpec(
         if (value == null) {
             return null;
         }
+
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }

@@ -50,6 +50,7 @@ public class StationDetailQuery {
                 new MapSqlParameterSource("stationId", stationId),
                 STATION_CORE_MAPPER
         );
+
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 }

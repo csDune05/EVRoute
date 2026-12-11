@@ -19,6 +19,7 @@ public class AvailabilityEvaluator {
         if (freshnessTtl.isNegative() || freshnessTtl.isZero()) {
             throw new IllegalArgumentException("freshnessTtl must be positive");
         }
+
         this.freshnessTtl = freshnessTtl;
     }
 
@@ -27,7 +28,9 @@ public class AvailabilityEvaluator {
         if (observedAt == null) {
             return AvailabilityFreshness.UNKNOWN;
         }
+
         Instant cutoff = evaluationTime.minus(freshnessTtl);
+
         return !observedAt.isBefore(cutoff)
                 ? AvailabilityFreshness.FRESH
                 : AvailabilityFreshness.STALE;
@@ -40,6 +43,7 @@ public class AvailabilityEvaluator {
             AvailabilityFreshness freshness
     ) {
         Objects.requireNonNull(freshness, "freshness must not be null");
+
         if (isServiceOutOfOrder(serviceStatus)) {
             return AvailabilityState.UNAVAILABLE;
         }
@@ -49,6 +53,7 @@ public class AvailabilityEvaluator {
         if (freshness != AvailabilityFreshness.FRESH || availableCount == null) {
             return AvailabilityState.UNKNOWN;
         }
+
         return availableCount > 0 ? AvailabilityState.AVAILABLE : AvailabilityState.FULL;
     }
 
@@ -59,6 +64,7 @@ public class AvailabilityEvaluator {
         if (isServiceOutOfOrder(serviceStatus)) {
             return AvailabilityState.UNAVAILABLE;
         }
+
         return aggregateStates(capabilityStates);
     }
 
@@ -69,6 +75,7 @@ public class AvailabilityEvaluator {
         if (isStationClosedOrDown(stationStatus)) {
             return AvailabilityState.UNAVAILABLE;
         }
+
         return aggregateStates(serviceStates);
     }
 
@@ -86,6 +93,7 @@ public class AvailabilityEvaluator {
         if (states == null || states.isEmpty()) {
             return AvailabilityState.UNKNOWN;
         }
+
         boolean anyFull = false;
         boolean anyUnknown = false;
         boolean allUnavailable = true;
@@ -110,6 +118,7 @@ public class AvailabilityEvaluator {
         if (anyFull && !anyUnknown) {
             return AvailabilityState.FULL;
         }
+
         return AvailabilityState.UNKNOWN;
     }
 }

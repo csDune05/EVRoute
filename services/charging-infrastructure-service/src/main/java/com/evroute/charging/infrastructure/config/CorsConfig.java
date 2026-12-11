@@ -24,6 +24,7 @@ public class CorsConfig implements WebMvcConfigurer {
         if (origins.isEmpty()) {
             return;
         }
+
         registry.addMapping("/api/**")
                 .allowedOrigins(origins.toArray(String[]::new))
                 .allowedMethods("GET", "OPTIONS")

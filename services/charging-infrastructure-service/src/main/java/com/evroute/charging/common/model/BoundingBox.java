@@ -19,6 +19,7 @@ public record BoundingBox(
         validateLongitude(maxLongitude, "bbox");
         validateLatitude(minLatitude, "bbox");
         validateLatitude(maxLatitude, "bbox");
+
         if (minLongitude >= maxLongitude) {
             throw DomainException.invalidField("bbox", "minLongitude phải nhỏ hơn maxLongitude");
         }
@@ -34,6 +35,7 @@ public record BoundingBox(
                     "phải có dạng minLongitude,minLatitude,maxLongitude,maxLatitude"
             );
         }
+
         String[] parts = raw.trim().split(",", -1);
         if (parts.length != EXPECTED_PARTS) {
             throw DomainException.invalidField(
@@ -41,11 +43,13 @@ public record BoundingBox(
                     "phải gồm đúng 4 số minLongitude,minLatitude,maxLongitude,maxLatitude"
             );
         }
+
         try {
             double minLon = Double.parseDouble(parts[0].trim());
             double minLat = Double.parseDouble(parts[1].trim());
             double maxLon = Double.parseDouble(parts[2].trim());
             double maxLat = Double.parseDouble(parts[3].trim());
+
             return new BoundingBox(minLon, minLat, maxLon, maxLat);
         } catch (NumberFormatException ex) {
             throw DomainException.invalidField("bbox", "tọa độ bbox không phải số hợp lệ");

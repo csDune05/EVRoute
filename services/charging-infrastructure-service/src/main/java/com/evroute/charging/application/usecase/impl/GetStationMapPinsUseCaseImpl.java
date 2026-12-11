@@ -25,6 +25,7 @@ public class GetStationMapPinsUseCaseImpl implements GetStationMapPinsUseCase {
         if (query == null) {
             throw DomainException.invalidField("query", "tham số truy vấn không được rỗng");
         }
+
         return stationSearchPort.findMapPins(
                 query.criteria(),
                 query.limit(),

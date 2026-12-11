@@ -20,6 +20,7 @@ public record ServicePriceWriteSpec(
         description = normalizeOptional(description);
 
         List<FieldViolation> violations = new ArrayList<>();
+
         if (priceType == null) {
             violations.add(new FieldViolation("priceType", "không được để trống"));
         }
@@ -35,6 +36,7 @@ public record ServicePriceWriteSpec(
         if (description != null && description.length() > 255) {
             violations.add(new FieldViolation("description", "không được vượt quá 255 ký tự"));
         }
+
         if (!violations.isEmpty()) {
             throw DomainException.invalidFields(violations);
         }
@@ -44,6 +46,7 @@ public record ServicePriceWriteSpec(
         if (value == null) {
             return null;
         }
+
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }

@@ -69,6 +69,7 @@ public class StationServiceJpaEntity {
         entity.statusUpdatedAt = now;
         entity.createdAt = now;
         entity.updatedAt = now;
+
         return entity;
     }
 }

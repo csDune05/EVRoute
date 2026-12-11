@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OpeningHoursEvaluatorTest {
 
     private static final String HANOI_TZ = "Asia/Ho_Chi_Minh";
+
     private final OpeningHoursEvaluator evaluator = new OpeningHoursEvaluator();
 
     @Test

@@ -16,6 +16,7 @@ public record Money(BigDecimal amount, String currency) {
         if (currency == null || currency.trim().length() != CURRENCY_LENGTH) {
             throw DomainException.invalidField("currency", "mã tiền tệ phải gồm đúng 3 ký tự");
         }
+
         currency = currency.trim().toUpperCase(Locale.ROOT);
     }
 }

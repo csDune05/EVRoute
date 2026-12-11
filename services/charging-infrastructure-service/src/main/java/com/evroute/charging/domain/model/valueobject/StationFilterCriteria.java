@@ -96,6 +96,7 @@ public record StationFilterCriteria(
         if (areaIds.size() > ChargingQueryLimits.MAX_FILTER_AREA_IDS) {
             throw DomainException.invalidField("administrativeAreaIds", "tối đa 50 giá trị");
         }
+
         for (Integer id : areaIds) {
             if (id == null || id < 1) {
                 throw DomainException.invalidField("administrativeAreaIds", "mỗi ID phải >= 1");
@@ -107,6 +108,7 @@ public record StationFilterCriteria(
         if (codes.size() > ChargingQueryLimits.MAX_FILTER_CONNECTOR_CODES) {
             throw DomainException.invalidField("connectorTypeCodes", "tối đa 30 giá trị");
         }
+
         for (String code : codes) {
             if (code == null || code.isBlank()
                     || code.length() > ChargingQueryLimits.MAX_CONNECTOR_CODE_LENGTH) {

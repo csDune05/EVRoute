@@ -25,21 +25,24 @@ public record SwapCapabilityWriteSpec(
         note = normalizeOptional(note);
 
         List<FieldViolation> violations = new ArrayList<>();
+
         if (compatibleBatteryType != null && compatibleBatteryType.length() > 150) {
             violations.add(new FieldViolation("compatibleBatteryType", "không được vượt quá 150 ký tự"));
         }
         if (batteryCapacityKwh != null && batteryCapacityKwh.compareTo(BigDecimal.ZERO) <= 0) {
             violations.add(new FieldViolation("batteryCapacityKwh", "phải lớn hơn 0"));
         }
+        if (note != null && note.length() > 500) {
+            violations.add(new FieldViolation("note", "không được vượt quá 500 ký tự"));
+        }
+
         validateCountHierarchy(
                 totalCabinetCount, operationalCabinetCount, null, "cabinetCount", violations
         );
         validateCountHierarchy(
                 totalSlotCount, operationalSlotCount, readyBatteryCount, "slotCount", violations
         );
-        if (note != null && note.length() > 500) {
-            violations.add(new FieldViolation("note", "không được vượt quá 500 ký tự"));
-        }
+
         if (!violations.isEmpty()) {
             throw DomainException.invalidFields(violations);
         }
@@ -61,6 +64,7 @@ public record SwapCapabilityWriteSpec(
         if (ready != null && ready < 0) {
             violations.add(new FieldViolation(field, "ready không được âm"));
         }
+
         if (total != null && operational != null && operational > total) {
             violations.add(new FieldViolation(field, "operational không được vượt quá total"));
         }
@@ -76,6 +80,7 @@ public record SwapCapabilityWriteSpec(
         if (value == null) {
             return null;
         }
+
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }

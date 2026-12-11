@@ -25,6 +25,7 @@ public class GetStationDensityUseCaseImpl implements GetStationDensityUseCase {
         if (query == null) {
             throw DomainException.invalidField("query", "tham số truy vấn không được rỗng");
         }
+
         return stationStatisticsPort.getStationDensity(
                 query.boundingBox(),
                 query.cellSizeMeters(),

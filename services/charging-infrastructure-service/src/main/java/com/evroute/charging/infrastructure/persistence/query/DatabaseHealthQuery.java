@@ -22,6 +22,7 @@ public class DatabaseHealthQuery {
                     new MapSqlParameterSource(),
                     Integer.class
             );
+
             return result != null && result == 1;
         } catch (Exception ex) {
             log.warn("Database health check failed", ex);

@@ -26,6 +26,7 @@ public class GetStationAvailabilityUseCaseImpl implements GetStationAvailability
         if (stationId == null) {
             throw DomainException.invalidField("stationId", "tham số stationId là bắt buộc");
         }
+
         return stationDetailPort.findStationAvailabilityById(stationId, Instant.now(clock))
                 .orElseThrow(() -> new DomainException(ChargingErrorCode.STATION_NOT_FOUND));
     }

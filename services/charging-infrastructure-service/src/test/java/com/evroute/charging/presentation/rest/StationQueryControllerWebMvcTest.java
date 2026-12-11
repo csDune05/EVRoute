@@ -224,6 +224,7 @@ class StationQueryControllerWebMvcTest {
         OperatorSummary operator = new OperatorSummary(operatorId, "VinFast");
         ConnectorTypeSummary ccs2 = new ConnectorTypeSummary("CCS2", "CCS Combo 2");
         StationSummary summary = sampleSummary(stationId);
+
         StationService service = new StationService(
                 serviceId,
                 operator,
@@ -249,6 +250,7 @@ class StationQueryControllerWebMvcTest {
                 NOW,
                 NOW
         );
+
         StationDetail detail = new StationDetail(
                 summary,
                 true,
@@ -259,6 +261,7 @@ class StationQueryControllerWebMvcTest {
                 List.of(service),
                 NOW
         );
+
         when(getStationDetailUseCase.execute(stationId)).thenReturn(detail);
 
         mockMvc.perform(get("/api/v1/stations/{stationId}", stationId))
@@ -362,6 +365,7 @@ class StationQueryControllerWebMvcTest {
 
     private static StationSummary sampleSummary(UUID stationId) {
         UUID operatorId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+
         return new StationSummary(
                 stationId,
                 "VinFast AEON Mall Long Biên",

@@ -62,16 +62,19 @@ public class StationSummaryAssembler {
         if (rows == null || rows.isEmpty()) {
             return List.of();
         }
+
         Map<DayOfWeekCode, List<OpeningPeriod>> grouped = new EnumMap<>(DayOfWeekCode.class);
         for (OpeningPeriodRow row : rows) {
             grouped.computeIfAbsent(row.dayOfWeek(), ignored -> new ArrayList<>())
                     .add(new OpeningPeriod(row.periodNumber(), row.periodType(), row.opensAt(), row.closesAt()));
         }
+
         List<DailyOpeningHours> result = new ArrayList<>(grouped.size());
         for (Map.Entry<DayOfWeekCode, List<OpeningPeriod>> entry : grouped.entrySet()) {
             entry.getValue().sort(Comparator.comparingInt(OpeningPeriod::periodNumber));
             result.add(new DailyOpeningHours(entry.getKey(), entry.getValue()));
         }
+
         return List.copyOf(result);
     }
 
@@ -132,6 +135,7 @@ public class StationSummaryAssembler {
         List<StationService> services = toStationServices(
                 serviceRows, chargingRows, swapRows, priceRows, evaluationTime
         );
+
         return new StationDetail(
                 summary,
                 !openingHours.isEmpty(),
@@ -168,6 +172,7 @@ public class StationSummaryAssembler {
         }
 
         AvailabilityState stationState = availabilityEvaluator.rollupStationState(core.status(), serviceStates);
+
         return new StationAvailability(
                 core.id(),
                 core.status(),
@@ -222,6 +227,7 @@ public class StationSummaryAssembler {
                     row.updatedAt()
             ));
         }
+
         return List.copyOf(services);
     }
 
@@ -275,6 +281,7 @@ public class StationSummaryAssembler {
         }
 
         AvailabilityState serviceState = availabilityEvaluator.rollupServiceState(service.status(), capabilityStates);
+
         return new StationServiceAvailability(
                 service.serviceId(),
                 service.serviceType(),
@@ -299,6 +306,7 @@ public class StationSummaryAssembler {
         ConnectorTypeSummary connector = row.connectorCode() != null
                 ? new ConnectorTypeSummary(row.connectorCode(), row.connectorDisplayName())
                 : null;
+
         return new ChargingCapability(
                 row.id(),
                 connector,
@@ -328,6 +336,7 @@ public class StationSummaryAssembler {
         AvailabilityState state = availabilityEvaluator.evaluateCapabilityState(
                 serviceStatus, row.operationalSlotCount(), row.readyBatteryCount(), freshness
         );
+
         return new BatterySwapCapability(
                 row.id(),
                 row.compatibleBatteryType(),
@@ -361,6 +370,7 @@ public class StationSummaryAssembler {
         if (core.latitude() == null || core.longitude() == null) {
             return null;
         }
+
         return new GeoPoint(core.latitude().doubleValue(), core.longitude().doubleValue());
     }
 
@@ -368,6 +378,7 @@ public class StationSummaryAssembler {
         if (core.areaId() == null) {
             return null;
         }
+
         return new AdministrativeAreaSummary(
                 core.areaId(),
                 core.areaCode(),
@@ -381,10 +392,12 @@ public class StationSummaryAssembler {
         if (serviceRows.isEmpty()) {
             return List.of();
         }
+
         Set<StationServiceType> types = EnumSet.noneOf(StationServiceType.class);
         for (StationServiceRow row : serviceRows) {
             types.add(row.serviceType());
         }
+
         return List.copyOf(types);
     }
 
@@ -393,6 +406,7 @@ public class StationSummaryAssembler {
         for (StationServiceRow row : serviceRows) {
             unique.putIfAbsent(row.operatorId(), new OperatorSummary(row.operatorId(), row.operatorName()));
         }
+
         return unique.values().stream()
                 .sorted(Comparator.comparing(OperatorSummary::name))
                 .toList();
@@ -408,6 +422,7 @@ public class StationSummaryAssembler {
                 );
             }
         }
+
         return unique.values().stream()
                 .sorted(Comparator.comparing(ConnectorTypeSummary::displayName))
                 .toList();

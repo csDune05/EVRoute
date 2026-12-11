@@ -26,6 +26,7 @@ public class SearchStationsUseCaseImpl implements SearchStationsUseCase {
         if (query == null) {
             throw DomainException.invalidField("query", "tham số truy vấn không được rỗng");
         }
+
         return stationSearchPort.searchStations(
                 query.criteria(),
                 query.sort(),

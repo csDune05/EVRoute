@@ -15,9 +15,11 @@ public record OpeningPeriod(
 
     public OpeningPeriod {
         Objects.requireNonNull(type, "type must not be null");
+
         if (periodNumber < 1) {
             throw DomainException.invalidField("periodNumber", "phải lớn hơn hoặc bằng 1");
         }
+
         if (type == OpeningPeriodType.TIME_RANGE) {
             if (opensAt == null || closesAt == null || opensAt.equals(closesAt)) {
                 throw DomainException.invalidField(

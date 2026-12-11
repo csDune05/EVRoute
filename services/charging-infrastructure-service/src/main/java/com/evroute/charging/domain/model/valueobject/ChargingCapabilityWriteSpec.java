@@ -28,21 +28,24 @@ public record ChargingCapabilityWriteSpec(
         note = normalizeOptional(note);
 
         List<FieldViolation> violations = new ArrayList<>();
+
         if (connectorTypeCode != null && connectorTypeCode.length() > 50) {
             violations.add(new FieldViolation("connectorTypeCode", "không được vượt quá 50 ký tự"));
         }
         if (maxPowerKw != null && maxPowerKw.compareTo(BigDecimal.ZERO) <= 0) {
             violations.add(new FieldViolation("maxPowerKw", "phải lớn hơn 0"));
         }
+        if (note != null && note.length() > 500) {
+            violations.add(new FieldViolation("note", "không được vượt quá 500 ký tự"));
+        }
+
         validateCountHierarchy(
                 totalChargerCount, operationalChargerCount, null, "chargerCount", violations
         );
         validateCountHierarchy(
                 totalPortCount, operationalPortCount, availablePortCount, "portCount", violations
         );
-        if (note != null && note.length() > 500) {
-            violations.add(new FieldViolation("note", "không được vượt quá 500 ký tự"));
-        }
+
         if (!violations.isEmpty()) {
             throw DomainException.invalidFields(violations);
         }
@@ -64,6 +67,7 @@ public record ChargingCapabilityWriteSpec(
         if (available != null && available < 0) {
             violations.add(new FieldViolation(field, "available không được âm"));
         }
+
         if (total != null && operational != null && operational > total) {
             violations.add(new FieldViolation(field, "operational không được vượt quá total"));
         }
@@ -79,6 +83,7 @@ public record ChargingCapabilityWriteSpec(
         if (value == null) {
             return null;
         }
+
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }

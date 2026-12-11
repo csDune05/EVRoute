@@ -52,6 +52,7 @@ class DomainModelsInvariantTest {
                 FIXED_INSTANT,
                 FIXED_INSTANT
         );
+
         assertThat(inactiveWithoutLocation.location()).isNull();
         assertThat(inactiveWithoutLocation.hasKnownOpeningHours()).isFalse();
 
@@ -88,6 +89,7 @@ class DomainModelsInvariantTest {
                 FIXED_INSTANT,
                 FIXED_INSTANT
         );
+
         assertThat(validActive.location()).isNotNull();
     }
 
@@ -122,6 +124,7 @@ class DomainModelsInvariantTest {
 
         assertThat(sort.field()).isEqualTo(StationSortField.MAX_POWER_KW);
         assertThat(sort.direction()).isEqualTo(SortDirection.DESC);
+
         assertThatThrownBy(() -> StationSort.parse("DROP TABLE stations"))
                 .isInstanceOf(DomainException.class);
     }
@@ -144,6 +147,7 @@ class DomainModelsInvariantTest {
                 FIXED_INSTANT,
                 FIXED_INSTANT
         );
+
         assertThat(validUnknown.availablePortCount()).isNull();
 
         assertThatThrownBy(() -> new ChargingCapability(
@@ -183,6 +187,7 @@ class DomainModelsInvariantTest {
     @Test
     void moneyOpeningPeriodAndServicePrice_shouldEnforceDomainInvariants() {
         Money vnd = new Money(new BigDecimal("3858.00"), "vnd");
+
         assertThat(vnd.currency()).isEqualTo("VND");
 
         assertThatThrownBy(() -> new Money(new BigDecimal("-1"), "VND"))

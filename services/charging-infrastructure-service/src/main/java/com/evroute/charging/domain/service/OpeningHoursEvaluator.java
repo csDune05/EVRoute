@@ -30,6 +30,7 @@ public class OpeningHoursEvaluator {
         if (schedule == null || schedule.isEmpty()) {
             return OpeningStatus.UNKNOWN;
         }
+
         Map<DayOfWeekCode, List<OpeningPeriod>> byDay = indexPeriodsByDay(schedule);
         if (byDay.isEmpty()) {
             return OpeningStatus.UNKNOWN;
@@ -46,6 +47,7 @@ public class OpeningHoursEvaluator {
         if (isOpenToday(byDay.getOrDefault(today, List.of()), localTime)) {
             return OpeningStatus.OPEN;
         }
+
         return OpeningStatus.CLOSED;
     }
 
@@ -53,6 +55,7 @@ public class OpeningHoursEvaluator {
         if (timezone == null || timezone.isBlank()) {
             return FALLBACK_ZONE;
         }
+
         try {
             return ZoneId.of(timezone.trim());
         } catch (DateTimeException ex) {
@@ -67,6 +70,7 @@ public class OpeningHoursEvaluator {
                 byDay.put(daily.dayOfWeek(), daily.periods());
             }
         }
+
         return byDay;
     }
 
@@ -78,6 +82,7 @@ public class OpeningHoursEvaluator {
                 return true;
             }
         }
+
         return false;
     }
 
@@ -90,15 +95,18 @@ public class OpeningHoursEvaluator {
                 return true;
             }
         }
+
         return false;
     }
 
     private static boolean matchesTodayRange(OpeningPeriod period, LocalTime localTime) {
         LocalTime opensAt = period.opensAt();
         LocalTime closesAt = period.closesAt();
+
         if (opensAt.isBefore(closesAt)) {
             return !localTime.isBefore(opensAt) && localTime.isBefore(closesAt);
         }
+
         return !localTime.isBefore(opensAt);
     }
 }

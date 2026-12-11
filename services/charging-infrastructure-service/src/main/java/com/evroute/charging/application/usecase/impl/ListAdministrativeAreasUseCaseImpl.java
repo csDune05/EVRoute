@@ -1,8 +1,7 @@
 package com.evroute.charging.application.usecase.impl;
 
-import com.evroute.charging.application.usecase.ListAdministrativeAreasUseCase;
-
 import com.evroute.charging.application.dto.ListAdministrativeAreasQuery;
+import com.evroute.charging.application.usecase.ListAdministrativeAreasUseCase;
 import com.evroute.charging.domain.model.entity.AdministrativeArea;
 import com.evroute.charging.domain.port.out.ReferenceDataQueryPort;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +21,7 @@ public class ListAdministrativeAreasUseCaseImpl implements ListAdministrativeAre
     @Transactional(readOnly = true)
     public List<AdministrativeArea> execute(ListAdministrativeAreasQuery query) {
         Objects.requireNonNull(query, "query must not be null");
+
         return referenceDataQueryPort.findAdministrativeAreas(query.cityName(), query.activeOnly());
     }
 }

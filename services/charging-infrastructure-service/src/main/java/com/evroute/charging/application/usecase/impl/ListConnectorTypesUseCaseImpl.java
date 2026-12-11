@@ -1,7 +1,6 @@
 package com.evroute.charging.application.usecase.impl;
 
 import com.evroute.charging.application.usecase.ListConnectorTypesUseCase;
-
 import com.evroute.charging.domain.model.entity.ConnectorType;
 import com.evroute.charging.domain.port.out.ReferenceDataQueryPort;
 import lombok.RequiredArgsConstructor;

@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AvailabilityEvaluatorTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T10:15:00Z");
+
     private final AvailabilityEvaluator evaluator = new AvailabilityEvaluator(Duration.ofMinutes(15));
 
     @Test

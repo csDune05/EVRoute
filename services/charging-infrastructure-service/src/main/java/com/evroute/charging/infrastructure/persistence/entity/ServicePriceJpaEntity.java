@@ -76,6 +76,7 @@ public class ServicePriceJpaEntity {
         entity.endTime = endTime;
         entity.description = description;
         entity.updatedAt = now;
+
         return entity;
     }
 }

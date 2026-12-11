@@ -33,6 +33,7 @@ public class StationDetailPersistenceAdapter implements StationDetailPort {
         if (coreOpt.isEmpty()) {
             return Optional.empty();
         }
+
         List<UUID> ids = List.of(stationId);
         List<StationServiceRow> services = stationBatchQuery.findServicesByStationIds(ids);
         List<ChargingCapabilityRow> charging = stationBatchQuery.findChargingCapabilitiesByStationIds(ids);
@@ -51,6 +52,7 @@ public class StationDetailPersistenceAdapter implements StationDetailPort {
         if (coreOpt.isEmpty()) {
             return Optional.empty();
         }
+
         List<UUID> ids = List.of(stationId);
         List<StationServiceRow> services = stationBatchQuery.findServicesByStationIds(ids);
         List<ChargingCapabilityRow> charging = stationBatchQuery.findChargingCapabilitiesByStationIds(ids);

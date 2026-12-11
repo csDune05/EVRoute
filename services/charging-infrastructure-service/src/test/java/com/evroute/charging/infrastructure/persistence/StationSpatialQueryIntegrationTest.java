@@ -151,6 +151,7 @@ class StationSpatialQueryIntegrationTest {
         );
 
         assertThat(bboxAndPower.items()).isNotEmpty();
+
         BigDecimal previousPower = null;
         for (StationSummary item : bboxAndPower.items()) {
             assertThat(item.location()).isNotNull();
@@ -197,8 +198,8 @@ class StationSpatialQueryIntegrationTest {
                 EVAL_TIME
         );
         assertThat(page.items()).isNotEmpty();
-        UUID realStationId = page.items().getFirst().id();
 
+        UUID realStationId = page.items().getFirst().id();
         Optional<StationDetail> detailOpt = stationDetailPort.findStationDetailById(realStationId, EVAL_TIME);
         Optional<StationAvailability> availOpt =
                 stationDetailPort.findStationAvailabilityById(realStationId, EVAL_TIME);
@@ -245,12 +246,14 @@ class StationSpatialQueryIntegrationTest {
         );
 
         assertThat(nearHoanKiem.items()).isNotEmpty();
+
         double previousDistance = -1.0;
         for (NearbyStationSummary item : nearHoanKiem.items()) {
             assertThat(item.distanceMeters()).isBetween(0.0, 3000.0);
             assertThat(item.distanceMeters()).isGreaterThanOrEqualTo(previousDistance);
             previousDistance = item.distanceMeters();
         }
+
         assertThat(nearHcmc.items()).isEmpty();
         assertThat(nearHcmc.page().totalElements()).isZero();
     }
@@ -272,6 +275,7 @@ class StationSpatialQueryIntegrationTest {
         StationDensityGrid hanoiGrid = stationStatisticsPort.getStationDensity(
                 HANOI_CORE_BBOX, 1000, defaultCriteria, EVAL_TIME
         );
+
         assertThat(hanoiGrid.cells()).isNotEmpty();
         assertThat(hanoiGrid.maximumStationCount()).isEqualTo(hanoiGrid.cells().getFirst().stationCount());
         for (StationDensityCell cell : hanoiGrid.cells()) {
@@ -284,6 +288,7 @@ class StationSpatialQueryIntegrationTest {
         StationDensityGrid emptyGrid = stationStatisticsPort.getStationDensity(
                 HCMC_BBOX, 1000, defaultCriteria, EVAL_TIME
         );
+
         assertThat(emptyGrid.maximumStationCount()).isZero();
         assertThat(emptyGrid.cells()).isEmpty();
     }

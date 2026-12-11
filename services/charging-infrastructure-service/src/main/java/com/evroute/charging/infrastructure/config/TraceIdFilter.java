@@ -35,6 +35,7 @@ public class TraceIdFilter extends OncePerRequestFilter {
         request.setAttribute(TraceConstants.TRACE_ID_ATTRIBUTE, traceId);
         response.setHeader(TraceConstants.TRACE_ID_HEADER, traceId);
         MDC.put(TraceConstants.MDC_TRACE_ID_KEY, traceId);
+
         try {
             filterChain.doFilter(request, response);
         } finally {

@@ -138,6 +138,7 @@ class StationDetailUseCasesTest {
                 FIXED_NOW,
                 FIXED_NOW
         );
+
         return new StationDetail(summary, false, List.of(), List.of(), FIXED_NOW);
     }
 }

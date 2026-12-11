@@ -13,6 +13,7 @@ public record GetStationStatisticsQuery(
         if (groupBy == null) {
             throw DomainException.invalidField("groupBy", "tham số groupBy là bắt buộc");
         }
+
         criteria = criteria == null ? StationFilterCriteria.builder().build() : criteria;
     }
 }

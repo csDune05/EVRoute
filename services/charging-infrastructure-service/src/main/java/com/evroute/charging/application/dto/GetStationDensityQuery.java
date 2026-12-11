@@ -28,9 +28,11 @@ public record GetStationDensityQuery(
                             + ", " + ChargingQueryLimits.MAX_CELL_SIZE_METERS + "]"
             ));
         }
+
         if (!violations.isEmpty()) {
             throw DomainException.invalidFields(violations);
         }
+
         criteria = criteria == null
                 ? StationFilterCriteria.builder().boundingBox(boundingBox).build()
                 : criteria;

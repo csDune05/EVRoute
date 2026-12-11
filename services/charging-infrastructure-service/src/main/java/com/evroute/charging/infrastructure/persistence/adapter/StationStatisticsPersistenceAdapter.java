@@ -32,9 +32,11 @@ public class StationStatisticsPersistenceAdapter implements StationStatisticsPor
         if (totals.stationCount() == 0) {
             return new StationStatistics(groupBy, 0L, 0L, List.of(), generatedAt);
         }
+
         List<StationStatisticBucket> buckets = stationStatisticsQuery.getStationBuckets(
                 groupBy, criteria, generatedAt
         );
+
         return new StationStatistics(
                 groupBy,
                 totals.stationCount(),
@@ -58,6 +60,7 @@ public class StationStatisticsPersistenceAdapter implements StationStatisticsPor
                 .mapToLong(StationDensityCell::stationCount)
                 .max()
                 .orElse(0L);
+
         return new StationDensityGrid(boundingBox, cellSizeMeters, maxCount, cells, generatedAt);
     }
 }

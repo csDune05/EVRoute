@@ -196,6 +196,7 @@ public class StationBatchQuery {
         if (stationIds == null || stationIds.isEmpty()) {
             return List.of();
         }
+
         return jdbcTemplate.query(
                 SERVICES_SQL,
                 new MapSqlParameterSource("stationIds", stationIds),
@@ -207,6 +208,7 @@ public class StationBatchQuery {
         if (stationIds == null || stationIds.isEmpty()) {
             return List.of();
         }
+
         return jdbcTemplate.query(
                 CHARGING_CAPABILITIES_SQL,
                 new MapSqlParameterSource("stationIds", stationIds),
@@ -218,6 +220,7 @@ public class StationBatchQuery {
         if (stationIds == null || stationIds.isEmpty()) {
             return List.of();
         }
+
         return jdbcTemplate.query(
                 SWAP_CAPABILITIES_SQL,
                 new MapSqlParameterSource("stationIds", stationIds),
@@ -229,6 +232,7 @@ public class StationBatchQuery {
         if (stationIds == null || stationIds.isEmpty()) {
             return List.of();
         }
+
         return jdbcTemplate.query(
                 PRICES_SQL,
                 new MapSqlParameterSource("stationIds", stationIds),
@@ -240,6 +244,7 @@ public class StationBatchQuery {
         if (stationIds == null || stationIds.isEmpty()) {
             return List.of();
         }
+
         return jdbcTemplate.query(
                 OPENING_PERIODS_SQL,
                 new MapSqlParameterSource("stationIds", stationIds),

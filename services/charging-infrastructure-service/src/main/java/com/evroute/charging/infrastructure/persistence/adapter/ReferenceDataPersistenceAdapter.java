@@ -28,6 +28,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataQueryPort {
         List<OperatorJpaEntity> entities = (prefixQuery == null || prefixQuery.isBlank())
                 ? operatorRepository.findAllByOrderByNameAsc()
                 : operatorRepository.findByNameStartingWithIgnoreCaseOrderByNameAsc(prefixQuery);
+
         return entities.stream()
                 .map(ReferenceDataPersistenceAdapter::toOperator)
                 .toList();
@@ -44,6 +45,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataQueryPort {
     @Override
     public List<AdministrativeArea> findAdministrativeAreas(String cityName, boolean activeOnly) {
         List<AdministrativeAreaJpaEntity> entities = queryAdministrativeAreas(cityName, activeOnly);
+
         return entities.stream()
                 .map(ReferenceDataPersistenceAdapter::toAdministrativeArea)
                 .toList();
@@ -55,6 +57,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataQueryPort {
                     ? administrativeAreaRepository.findByActiveTrueOrderByCityNameAscNameAsc()
                     : administrativeAreaRepository.findAllByOrderByCityNameAscNameAsc();
         }
+
         return activeOnly
                 ? administrativeAreaRepository.findByCityNameAndActiveTrueOrderByCityNameAscNameAsc(cityName)
                 : administrativeAreaRepository.findByCityNameOrderByCityNameAscNameAsc(cityName);

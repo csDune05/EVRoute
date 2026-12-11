@@ -48,8 +48,10 @@ public class InternalPathBlockFilter extends OncePerRequestFilter {
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
             objectMapper.writeValue(response.getWriter(), body);
+
             return;
         }
+
         filterChain.doFilter(request, response);
     }
 
@@ -57,6 +59,7 @@ public class InternalPathBlockFilter extends OncePerRequestFilter {
         if (uri == null || uri.isBlank()) {
             return false;
         }
+
         String normalized = uri.toLowerCase(Locale.ROOT);
         return normalized.equals(INTERNAL_SEGMENT)
                 || normalized.startsWith(INTERNAL_SEGMENT + "/")

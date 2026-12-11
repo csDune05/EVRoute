@@ -31,9 +31,11 @@ public record BatterySwapCapability(
         Objects.requireNonNull(availabilityFreshness, "availabilityFreshness must not be null");
         Objects.requireNonNull(createdAt, "createdAt must not be null");
         Objects.requireNonNull(updatedAt, "updatedAt must not be null");
+
         if (batteryCapacityKwh != null && batteryCapacityKwh.compareTo(BigDecimal.ZERO) <= 0) {
             throw DomainException.invalidField("batteryCapacityKwh", "phải lớn hơn 0");
         }
+
         validateCountHierarchy(totalCabinetCount, operationalCabinetCount, null, "cabinetCount");
         validateCountHierarchy(totalSlotCount, operationalSlotCount, readyBatteryCount, "slotCount");
     }
@@ -53,6 +55,7 @@ public record BatterySwapCapability(
         if (ready != null && ready < 0) {
             throw DomainException.invalidField(field, "ready không được âm");
         }
+
         if (total != null && operational != null && operational > total) {
             throw DomainException.invalidField(field, "operational không được vượt quá total");
         }

@@ -11,6 +11,7 @@ public record GetStationMapPinsQuery(
 
     public GetStationMapPinsQuery {
         criteria = criteria == null ? StationFilterCriteria.builder().build() : criteria;
+
         if (limit < ChargingQueryLimits.MIN_MAP_PINS_LIMIT || limit > ChargingQueryLimits.MAX_MAP_PINS_LIMIT) {
             throw DomainException.invalidField(
                     "limit",

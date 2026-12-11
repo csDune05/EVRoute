@@ -26,6 +26,7 @@ public class FindNearbyStationsUseCaseImpl implements FindNearbyStationsUseCase 
         if (query == null) {
             throw DomainException.invalidField("query", "tham số truy vấn không được rỗng");
         }
+
         return stationSearchPort.findNearbyStations(
                 query.origin(),
                 query.radiusMeters(),
