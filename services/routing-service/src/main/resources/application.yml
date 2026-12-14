@@ -35,7 +35,7 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
       ack-mode: manual
-      auto-startup: ${KAFKA_CONSUMER_ENABLED:false}
+      auto-startup: ${KAFKA_CONSUMER_ENABLED:true}
 
 evroute:
   routing:
