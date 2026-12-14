@@ -1,6 +1,6 @@
 # EVRoute — Docker Compose Orchestration
 # Usage:
-#   1. Copy .env.example -> .env (at repo root) and fill in CHARGING_DB_PASSWORD
+#   1. Copy .env.example -> .env (at repo root) and fill in CHARGING_DB_PASSWORD & ROUTING_DB_PASSWORD
 #   2. Run: docker compose up --build -d
 #   3. Optional Kafka UI: docker compose --profile tools up -d
 #
@@ -75,11 +75,13 @@ services:
       CHARGING_SERVICE_URL: http://charging-infrastructure-service:5001
       ROUTING_SERVICE_URL: http://routing-service:5002
       GATEWAY_CONNECT_TIMEOUT: ${GATEWAY_CONNECT_TIMEOUT:-3s}
-      GATEWAY_READ_TIMEOUT: ${GATEWAY_READ_TIMEOUT:-10s}
+      GATEWAY_READ_TIMEOUT: ${GATEWAY_READ_TIMEOUT:-15s}
       CORS_ALLOWED_ORIGIN_1: ${CORS_ALLOWED_ORIGIN_1:-http://localhost:3000}
       CORS_ALLOWED_ORIGIN_2: ${CORS_ALLOWED_ORIGIN_2:-http://localhost:5173}
     depends_on:
       charging-infrastructure-service:
+        condition: service_healthy
+      routing-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/health"]
@@ -123,28 +125,37 @@ services:
     networks:
       - evroute-net
 
-  # ─── Routing Service (Planned — Uncomment When Implemented) ───
-  # routing-service:
-  #   build:
-  #     context: ./services/routing-service
-  #     dockerfile: Dockerfile
-  #   container_name: evroute-routing-service
-  #   expose:
-  #     - "5002"
-  #   extra_hosts:
-  #     - "host.docker.internal:host-gateway"
-  #   environment:
-  #     SERVER_PORT: 5002
-  #     DB_URL: ${ROUTING_DB_URL:-jdbc:postgresql://host.docker.internal:5432/evroute_routing}
-  #     DB_USERNAME: ${ROUTING_DB_USERNAME:-postgres}
-  #     DB_PASSWORD: ${ROUTING_DB_PASSWORD}
-  #     KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-  #   depends_on:
-  #     kafka:
-  #       condition: service_healthy
-  #   restart: unless-stopped
-  #   networks:
-  #     - evroute-net
+  # ─── Routing Service (Internal Only — No Host Port) ───
+  routing-service:
+    build:
+      context: ./services/routing-service
+      dockerfile: Dockerfile
+    container_name: evroute-routing-service
+    expose:
+      - "5002"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      SERVER_PORT: 5002
+      DB_URL: ${ROUTING_DB_URL:-jdbc:postgresql://host.docker.internal:5432/evroute_routing}
+      DB_USERNAME: ${ROUTING_DB_USERNAME:-postgres}
+      DB_PASSWORD: ${ROUTING_DB_PASSWORD:?ROUTING_DB_PASSWORD is required in root .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_CONSUMER_ENABLED: ${KAFKA_CONSUMER_ENABLED:-true}
+      AVAILABILITY_FRESHNESS_TTL: ${AVAILABILITY_FRESHNESS_TTL:-PT15M}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:5002/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - evroute-net
 
 volumes:
   kafka-data:
