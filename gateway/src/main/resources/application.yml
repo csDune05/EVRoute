@@ -28,6 +28,7 @@ spring:
                 - Path=/charging-infrastructure/api/**
               filters:
                 - StripPrefix=1
+                - RemoveRequestHeader=Origin
                 - RemoveResponseHeader=Access-Control-Allow-Origin
                 - RemoveResponseHeader=Access-Control-Allow-Credentials
                 - RemoveResponseHeader=Access-Control-Allow-Methods
@@ -45,6 +46,7 @@ spring:
                 - Path=/routing/api/**
               filters:
                 - StripPrefix=1
+                - RemoveRequestHeader=Origin
                 - RemoveResponseHeader=Access-Control-Allow-Origin
                 - RemoveResponseHeader=Access-Control-Allow-Credentials
                 - RemoveResponseHeader=Access-Control-Allow-Methods

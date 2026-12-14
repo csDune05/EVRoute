@@ -39,6 +39,7 @@ class GatewaySmokeAndRoutingTest {
     private static int unreachablePort;
     private static final AtomicReference<String> LAST_UPSTREAM_PATH = new AtomicReference<>();
     private static final AtomicReference<String> LAST_UPSTREAM_TRACE_ID = new AtomicReference<>();
+    private static final AtomicReference<String> LAST_UPSTREAM_ORIGIN = new AtomicReference<>();
     private static final AtomicReference<String> LAST_FORWARDED_PREFIX = new AtomicReference<>();
 
     @Autowired
@@ -51,6 +52,7 @@ class GatewaySmokeAndRoutingTest {
         stubChargingServer.createContext("/api/v1/operators", exchange -> {
             LAST_UPSTREAM_PATH.set(exchange.getRequestURI().getPath());
             LAST_UPSTREAM_TRACE_ID.set(exchange.getRequestHeaders().getFirst(TraceConstants.TRACE_ID_HEADER));
+            LAST_UPSTREAM_ORIGIN.set(exchange.getRequestHeaders().getFirst(HttpHeaders.ORIGIN));
 
             byte[] payload = "[{\"name\":\"VinFast\"}]".getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
@@ -131,9 +133,10 @@ class GatewaySmokeAndRoutingTest {
     void chargingRoute_shouldStripPrefixForwardTraceIdAndDedupeCorsHeader() throws Exception {
         LAST_UPSTREAM_PATH.set(null);
         LAST_UPSTREAM_TRACE_ID.set(null);
+        LAST_UPSTREAM_ORIGIN.set("not-cleared");
 
         MvcResult generatedResult = mockMvc.perform(get("/charging-infrastructure/api/v1/operators")
-                        .header(HttpHeaders.ORIGIN, "http://localhost:3000"))
+                        .header(HttpHeaders.ORIGIN, "http://localhost:5173"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("VinFast"))
                 .andReturn();
@@ -142,10 +145,11 @@ class GatewaySmokeAndRoutingTest {
         assertThat(responseTraceId).isNotBlank();
         assertThat(LAST_UPSTREAM_PATH.get()).isEqualTo("/api/v1/operators");
         assertThat(LAST_UPSTREAM_TRACE_ID.get()).isEqualTo(responseTraceId);
+        assertThat(LAST_UPSTREAM_ORIGIN.get()).isNull();
 
         List<String> corsHeaders = generatedResult.getResponse()
                 .getHeaders(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN);
-        assertThat(corsHeaders).containsExactly("http://localhost:3000");
+        assertThat(corsHeaders).containsExactly("http://localhost:5173");
 
         mockMvc.perform(get("/charging-infrastructure/api/v1/operators")
                         .header(TraceConstants.TRACE_ID_HEADER, "custom-gw-trace"))
