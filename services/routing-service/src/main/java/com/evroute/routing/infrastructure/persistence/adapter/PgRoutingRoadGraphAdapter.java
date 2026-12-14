@@ -4,13 +4,17 @@ import com.evroute.routing.common.model.BoundingBox;
 import com.evroute.routing.common.model.GeoPoint;
 import com.evroute.routing.domain.enums.RouteObjective;
 import com.evroute.routing.domain.model.projection.ComputedPath;
+import com.evroute.routing.domain.model.projection.NodeRouteCost;
+import com.evroute.routing.domain.model.valueobject.GeoLineString;
 import com.evroute.routing.domain.model.valueobject.SnappedPoint;
 import com.evroute.routing.domain.port.out.RoadGraphPort;
 import com.evroute.routing.infrastructure.persistence.query.PgRoutingRoadGraphQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -45,6 +49,40 @@ public class PgRoutingRoadGraphAdapter implements RoadGraphPort {
                 searchBounds,
                 includeGeometry,
                 includeSteps
+        );
+    }
+
+    @Override
+    public Map<Long, NodeRouteCost> computeOneToManyCosts(
+            short vehicleProfileId,
+            long startNodeId,
+            Set<Long> targetNodeIds,
+            RouteObjective objective,
+            BoundingBox searchBounds
+    ) {
+        return roadGraphQuery.computeOneToManyCosts(
+                vehicleProfileId,
+                startNodeId,
+                targetNodeIds,
+                objective,
+                searchBounds
+        );
+    }
+
+    @Override
+    public Map<Long, GeoLineString> computeOneToManyGeometries(
+            short vehicleProfileId,
+            long startNodeId,
+            Set<Long> targetNodeIds,
+            RouteObjective objective,
+            BoundingBox searchBounds
+    ) {
+        return roadGraphQuery.computeOneToManyGeometries(
+                vehicleProfileId,
+                startNodeId,
+                targetNodeIds,
+                objective,
+                searchBounds
         );
     }
 }

@@ -1,15 +1,30 @@
 package com.evroute.routing.presentation.rest;
 
 import com.evroute.routing.application.dto.ComputePointToPointRouteCommand;
+import com.evroute.routing.application.dto.FindBestStationRouteCommand;
 import com.evroute.routing.application.usecase.ComputePointToPointRouteUseCase;
+import com.evroute.routing.application.usecase.FindRouteToBestStationUseCase;
 import com.evroute.routing.common.constants.TraceConstants;
 import com.evroute.routing.common.error.DomainException;
 import com.evroute.routing.common.model.GeoPoint;
+import com.evroute.routing.domain.enums.AvailabilityFreshness;
+import com.evroute.routing.domain.enums.AvailabilityState;
+import com.evroute.routing.domain.enums.CriterionDataStatus;
+import com.evroute.routing.domain.enums.OpeningStatus;
+import com.evroute.routing.domain.enums.RankingCriterion;
+import com.evroute.routing.domain.enums.RankingPriorityPreset;
 import com.evroute.routing.domain.enums.RouteObjective;
+import com.evroute.routing.domain.enums.StationStatus;
 import com.evroute.routing.domain.enums.VehicleProfileCode;
 import com.evroute.routing.domain.error.RouteErrorCode;
+import com.evroute.routing.domain.model.entity.BestStationRouteResult;
 import com.evroute.routing.domain.model.entity.PointToPointRoute;
+import com.evroute.routing.domain.model.projection.EvaluatedStationCandidate;
+import com.evroute.routing.domain.model.projection.RankedStationRoute;
+import com.evroute.routing.domain.model.projection.StationReadCandidate;
+import com.evroute.routing.domain.model.valueobject.CriterionScore;
 import com.evroute.routing.domain.model.valueobject.GeoLineString;
+import com.evroute.routing.domain.model.valueobject.RankingWeights;
 import com.evroute.routing.domain.model.valueobject.RouteSummary;
 import com.evroute.routing.domain.model.valueobject.SnappedPoint;
 import com.evroute.routing.infrastructure.config.TraceIdFilter;
@@ -24,6 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -41,6 +57,9 @@ class RouteControllerWebMvcTest {
 
     @MockitoBean
     private ComputePointToPointRouteUseCase computePointToPointRouteUseCase;
+
+    @MockitoBean
+    private FindRouteToBestStationUseCase findRouteToBestStationUseCase;
 
     @Test
     void calculatePointToPointRoute_shouldReturn200WithGeoJsonLonLatOrder() throws Exception {
@@ -126,5 +145,116 @@ class RouteControllerWebMvcTest {
                 .andExpect(jsonPath("$.code").value("ROUTE_NOT_FOUND"))
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.traceId").value("trace-p2p-404"));
+    }
+
+    @Test
+    void findRouteToBestStation_shouldReturn200WithRankedStationsAndBreakdown() throws Exception {
+        GeoPoint origin = new GeoPoint(21.028511, 105.854165);
+        StationReadCandidate candidate = new StationReadCandidate(
+                UUID.fromString("b0c3d2b3-5bc8-5b3d-afe0-f02174aa2892"),
+                "Trạm sạc Hoàn Kiếm",
+                "Hoàn Kiếm, Hà Nội",
+                new GeoPoint(21.025, 105.853),
+                StationStatus.ACTIVE,
+                "Asia/Ho_Chi_Minh",
+                List.of(),
+                List.of("CCS2"),
+                List.of(),
+                null,
+                false,
+                List.of(),
+                List.of(),
+                125150L,
+                15.0,
+                AvailabilityState.UNKNOWN,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        RouteSummary summary = new RouteSummary(565.2, 67.4, 8);
+        EvaluatedStationCandidate evaluated = new EvaluatedStationCandidate(
+                candidate, OpeningStatus.UNKNOWN, null, AvailabilityState.UNKNOWN, AvailabilityFreshness.UNKNOWN, summary
+        );
+        RankedStationRoute ranked = new RankedStationRoute(
+                1,
+                0.775,
+                List.of(new CriterionScore(RankingCriterion.DISTANCE, 0.25, 565.2, 1.0, 0.25, CriterionDataStatus.KNOWN)),
+                evaluated,
+                summary,
+                new GeoLineString(List.of(origin, candidate.location()))
+        );
+        BestStationRouteResult result = new BestStationRouteResult(
+                VehicleProfileCode.CAR,
+                RouteObjective.FASTEST,
+                new SnappedPoint(origin, origin, 522868L, 30.4),
+                RankingWeights.forPreset(RankingPriorityPreset.BALANCED),
+                12,
+                List.of(ranked),
+                Instant.parse("2026-12-14T07:00:00Z")
+        );
+        when(findRouteToBestStationUseCase.execute(any(FindBestStationRouteCommand.class))).thenReturn(result);
+
+        String requestJson = """
+                {
+                  "origin": { "latitude": 21.028511, "longitude": 105.854165 },
+                  "vehicleProfile": "CAR"
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/routes/to-best-station")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.evaluatedCandidateCount").value(12))
+                .andExpect(jsonPath("$.effectiveWeights.travelTime").value(0.3))
+                .andExpect(jsonPath("$.recommendations[0].rank").value(1))
+                .andExpect(jsonPath("$.recommendations[0].station.name").value("Trạm sạc Hoàn Kiếm"))
+                .andExpect(jsonPath("$.recommendations[0].route.distanceMeters").value(565.2))
+                .andExpect(jsonPath("$.recommendations[0].scoreBreakdown[0].criterion").value("DISTANCE"));
+    }
+
+    @Test
+    void findRouteToBestStation_shouldReturn400_whenCustomPresetMissingWeights() throws Exception {
+        String invalidJson = """
+                {
+                  "origin": { "latitude": 21.028511, "longitude": 105.854165 },
+                  "vehicleProfile": "CAR",
+                  "ranking": { "priorityPreset": "CUSTOM" }
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/routes/to-best-station")
+                        .header(TraceConstants.TRACE_ID_HEADER, "trace-best-400")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidJson))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errors[0].field").value("ranking.weights"));
+    }
+
+    @Test
+    void findRouteToBestStation_shouldReturn404_whenNoSuitableStationFound() throws Exception {
+        when(findRouteToBestStationUseCase.execute(any(FindBestStationRouteCommand.class)))
+                .thenThrow(new DomainException(RouteErrorCode.NO_SUITABLE_STATION_FOUND));
+
+        String requestJson = """
+                {
+                  "origin": { "latitude": 21.028511, "longitude": 105.854165 },
+                  "vehicleProfile": "CAR",
+                  "filters": { "minPowerKw": 500 }
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/routes/to-best-station")
+                        .header(TraceConstants.TRACE_ID_HEADER, "trace-best-404")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("NO_SUITABLE_STATION_FOUND"))
+                .andExpect(jsonPath("$.traceId").value("trace-best-404"));
     }
 }

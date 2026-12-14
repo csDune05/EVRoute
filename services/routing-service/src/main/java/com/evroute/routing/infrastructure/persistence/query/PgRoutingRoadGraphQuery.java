@@ -5,6 +5,7 @@ import com.evroute.routing.common.model.BoundingBox;
 import com.evroute.routing.common.model.GeoPoint;
 import com.evroute.routing.domain.enums.RouteObjective;
 import com.evroute.routing.domain.model.projection.ComputedPath;
+import com.evroute.routing.domain.model.projection.NodeRouteCost;
 import com.evroute.routing.domain.model.valueobject.GeoLineString;
 import com.evroute.routing.domain.model.valueobject.RouteStep;
 import com.evroute.routing.domain.model.valueobject.RouteSummary;
@@ -13,10 +14,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 @RequiredArgsConstructor
@@ -164,7 +169,58 @@ public class PgRoutingRoadGraphQuery {
             ORDER BY r.path_seq ASC
             """;
 
+    private static final String ONE_TO_MANY_COSTS_SQL = """
+            SELECT
+                r.end_vid AS target_node_id,
+                COUNT(*)::integer AS edge_count,
+                COALESCE(SUM(e.length_m), 0.0)::double precision AS total_distance_m,
+                COALESCE(SUM(
+                    CASE
+                        WHEN r.node = e.from_node_id THEN e.length_m / (ep.forward_speed_kmh::double precision / 3.6)
+                        ELSE e.length_m / (ep.backward_speed_kmh::double precision / 3.6)
+                    END
+                ), 0.0)::double precision AS total_duration_s
+            FROM pgr_dijkstra(
+                format(:subgraphTemplate, :vehicleProfileId, :minLon, :minLat, :maxLon, :maxLat, :srid),
+                CAST(:startNodeId AS bigint),
+                ARRAY(SELECT jsonb_array_elements_text(CAST(:targetNodeIdsJson AS jsonb))::bigint),
+                true
+            ) r
+            JOIN routing.road_edge e ON e.edge_id = r.edge
+            JOIN routing.road_edge_profile ep
+              ON ep.road_edge_id = e.edge_id
+             AND ep.vehicle_profile_id = :vehicleProfileId
+            WHERE r.edge > 0
+            GROUP BY r.end_vid
+            """;
+
+    private static final String ONE_TO_MANY_GEOMETRIES_SQL = """
+            WITH route_edges AS (
+                SELECT
+                    r.end_vid AS target_node_id,
+                    r.path_seq,
+                    CASE
+                        WHEN r.node = e.from_node_id THEN e.geom
+                        ELSE ST_Reverse(e.geom)
+                    END AS oriented_geom
+                FROM pgr_dijkstra(
+                    format(:subgraphTemplate, :vehicleProfileId, :minLon, :minLat, :maxLon, :maxLat, :srid),
+                    CAST(:startNodeId AS bigint),
+                    ARRAY(SELECT jsonb_array_elements_text(CAST(:targetNodeIdsJson AS jsonb))::bigint),
+                    true
+                ) r
+                JOIN routing.road_edge e ON e.edge_id = r.edge
+                WHERE r.edge > 0
+            )
+            SELECT
+                target_node_id,
+                ST_AsText(ST_RemoveRepeatedPoints(ST_MakeLine(oriented_geom ORDER BY path_seq))) AS route_wkt
+            FROM route_edges
+            GROUP BY target_node_id
+            """;
+
     private final NamedParameterJdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper;
 
     public Optional<SnappedPoint> snapToMainComponent(
             GeoPoint point,
@@ -215,6 +271,92 @@ public class PgRoutingRoadGraphQuery {
         }
 
         return querySummaryOnly(params, includeGeometry);
+    }
+
+    public Map<Long, NodeRouteCost> computeOneToManyCosts(
+            short vehicleProfileId,
+            long startNodeId,
+            Set<Long> targetNodeIds,
+            RouteObjective objective,
+            BoundingBox searchBounds
+    ) {
+        if (targetNodeIds == null || targetNodeIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<Long, NodeRouteCost> results = new HashMap<>();
+        List<Long> remoteTargets = new ArrayList<>(targetNodeIds.size());
+        for (Long targetNodeId : targetNodeIds) {
+            if (targetNodeId == null) {
+                continue;
+            }
+            if (targetNodeId == startNodeId) {
+                results.put(startNodeId, new NodeRouteCost(startNodeId, 0.0, 0.0, 0));
+            } else {
+                remoteTargets.add(targetNodeId);
+            }
+        }
+        if (remoteTargets.isEmpty()) {
+            return results;
+        }
+
+        MapSqlParameterSource params = buildOneToManyParams(
+                vehicleProfileId,
+                startNodeId,
+                remoteTargets,
+                objective,
+                searchBounds
+        );
+
+        jdbcTemplate.query(ONE_TO_MANY_COSTS_SQL, params, rs -> {
+            long targetNodeId = rs.getLong("target_node_id");
+            results.put(targetNodeId, new NodeRouteCost(
+                    targetNodeId,
+                    rs.getDouble("total_distance_m"),
+                    rs.getDouble("total_duration_s"),
+                    rs.getInt("edge_count")
+            ));
+        });
+
+        return results;
+    }
+
+    public Map<Long, GeoLineString> computeOneToManyGeometries(
+            short vehicleProfileId,
+            long startNodeId,
+            Set<Long> targetNodeIds,
+            RouteObjective objective,
+            BoundingBox searchBounds
+    ) {
+        if (targetNodeIds == null || targetNodeIds.isEmpty()) {
+            return Map.of();
+        }
+
+        List<Long> remoteTargets = targetNodeIds.stream()
+                .filter(id -> id != null && id != startNodeId)
+                .toList();
+        if (remoteTargets.isEmpty()) {
+            return Map.of();
+        }
+
+        MapSqlParameterSource params = buildOneToManyParams(
+                vehicleProfileId,
+                startNodeId,
+                remoteTargets,
+                objective,
+                searchBounds
+        );
+
+        Map<Long, GeoLineString> geometries = new HashMap<>();
+        jdbcTemplate.query(ONE_TO_MANY_GEOMETRIES_SQL, params, rs -> {
+            long targetNodeId = rs.getLong("target_node_id");
+            GeoLineString geometry = WktLineStringParser.parse(rs.getString("route_wkt"));
+            if (geometry != null) {
+                geometries.put(targetNodeId, geometry);
+            }
+        });
+
+        return geometries;
     }
 
     private Optional<ComputedPath> querySummaryOnly(MapSqlParameterSource params, boolean includeGeometry) {
@@ -288,6 +430,25 @@ public class PgRoutingRoadGraphQuery {
         return Optional.of(new ComputedPath(summary, geometry, steps));
     }
 
+    private MapSqlParameterSource buildOneToManyParams(
+            short vehicleProfileId,
+            long startNodeId,
+            List<Long> targetNodeIds,
+            RouteObjective objective,
+            BoundingBox searchBounds
+    ) {
+        return new MapSqlParameterSource()
+                .addValue("subgraphTemplate", resolveSubgraphTemplate(objective))
+                .addValue("vehicleProfileId", vehicleProfileId)
+                .addValue("minLon", searchBounds.minLongitude())
+                .addValue("minLat", searchBounds.minLatitude())
+                .addValue("maxLon", searchBounds.maxLongitude())
+                .addValue("maxLat", searchBounds.maxLatitude())
+                .addValue("srid", GeoConstants.SRID_WGS84)
+                .addValue("startNodeId", startNodeId)
+                .addValue("targetNodeIdsJson", objectMapper.writeValueAsString(targetNodeIds));
+    }
+
     private static MapSqlParameterSource buildRouteParams(
             short vehicleProfileId,
             long startNodeId,
@@ -296,13 +457,8 @@ public class PgRoutingRoadGraphQuery {
             BoundingBox searchBounds,
             boolean includeGeometry
     ) {
-        String subgraphTemplate = switch (objective) {
-            case FASTEST -> FASTEST_SUBGRAPH_TEMPLATE;
-            case SHORTEST -> SHORTEST_SUBGRAPH_TEMPLATE;
-        };
-
         return new MapSqlParameterSource()
-                .addValue("subgraphTemplate", subgraphTemplate)
+                .addValue("subgraphTemplate", resolveSubgraphTemplate(objective))
                 .addValue("vehicleProfileId", vehicleProfileId)
                 .addValue("minLon", searchBounds.minLongitude())
                 .addValue("minLat", searchBounds.minLatitude())
@@ -312,6 +468,13 @@ public class PgRoutingRoadGraphQuery {
                 .addValue("startNodeId", startNodeId)
                 .addValue("endNodeId", endNodeId)
                 .addValue("includeGeometry", includeGeometry);
+    }
+
+    private static String resolveSubgraphTemplate(RouteObjective objective) {
+        return switch (objective) {
+            case FASTEST -> FASTEST_SUBGRAPH_TEMPLATE;
+            case SHORTEST -> SHORTEST_SUBGRAPH_TEMPLATE;
+        };
     }
 
     private record SummaryRow(

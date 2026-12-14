@@ -1,0 +1,19 @@
+package com.evroute.routing.domain.port.out;
+
+import com.evroute.routing.common.model.GeoPoint;
+import com.evroute.routing.domain.enums.VehicleProfileCode;
+import com.evroute.routing.domain.model.projection.StationReadCandidate;
+import com.evroute.routing.domain.model.valueobject.StationCandidateFilter;
+
+import java.util.List;
+
+public interface StationReadModelQueryPort {
+
+    List<StationReadCandidate> findCandidatesWithinRadius(
+            GeoPoint origin,
+            VehicleProfileCode vehicleProfile,
+            int searchRadiusMeters,
+            StationCandidateFilter filter,
+            int maxCandidates
+    );
+}
