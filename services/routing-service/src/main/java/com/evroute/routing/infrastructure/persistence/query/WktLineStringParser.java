@@ -41,6 +41,33 @@ public final class WktLineStringParser {
         return merged.isEmpty() ? null : new GeoLineString(merged);
     }
 
+    public static String toSimplifiedWkt(GeoLineString line, int maxVertices) {
+        if (line == null || line.points().size() < 2) {
+            return null;
+        }
+
+        List<GeoPoint> points = line.points();
+        int step = (maxVertices > 2 && points.size() > maxVertices)
+                ? Math.max(1, points.size() / maxVertices)
+                : 1;
+
+        StringBuilder sb = new StringBuilder(LINESTRING_PREFIX);
+        for (int i = 0; i < points.size(); i += step) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            GeoPoint p = points.get(i);
+            sb.append(p.longitude()).append(' ').append(p.latitude());
+        }
+
+        if ((points.size() - 1) % step != 0) {
+            GeoPoint last = points.getLast();
+            sb.append(',').append(last.longitude()).append(' ').append(last.latitude());
+        }
+
+        return sb.append(')').toString();
+    }
+
     private static List<GeoPoint> parseCoordinates(String wkt) {
         if (wkt == null) {
             return List.of();

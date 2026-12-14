@@ -2,9 +2,12 @@ package com.evroute.routing.presentation.rest;
 
 import com.evroute.routing.application.usecase.ComputePointToPointRouteUseCase;
 import com.evroute.routing.application.usecase.FindRouteToBestStationUseCase;
+import com.evroute.routing.application.usecase.PlanEvTripUseCase;
 import com.evroute.routing.presentation.rest.dto.request.BestStationRouteRequest;
+import com.evroute.routing.presentation.rest.dto.request.EvTripPlanRequest;
 import com.evroute.routing.presentation.rest.dto.request.PointToPointRouteRequest;
 import com.evroute.routing.presentation.rest.dto.response.BestStationRouteResponse;
+import com.evroute.routing.presentation.rest.dto.response.EvTripPlanResponse;
 import com.evroute.routing.presentation.rest.dto.response.PointToPointRouteResponse;
 import com.evroute.routing.presentation.rest.dto.response.ProblemDetailsResponse;
 import com.evroute.routing.presentation.rest.mapper.RouteRestMapper;
@@ -32,6 +35,7 @@ public class RouteController {
 
     private final ComputePointToPointRouteUseCase computePointToPointRouteUseCase;
     private final FindRouteToBestStationUseCase findRouteToBestStationUseCase;
+    private final PlanEvTripUseCase planEvTripUseCase;
     private final RouteRestMapper routeRestMapper;
 
     @Operation(
@@ -114,6 +118,53 @@ public class RouteController {
     ) {
         return routeRestMapper.toBestStationResponse(
                 findRouteToBestStationUseCase.execute(routeRestMapper.toBestStationCommand(request))
+        );
+    }
+
+    @Operation(
+            summary = "Lập kế hoạch hành trình EV có tính pin và chèn điểm dừng sạc/đổi pin",
+            description = "Ước lượng tiêu hao năng lượng trên tuyến trực tiếp; nếu đủ pin trả hành trình đi thẳng "
+                    + "(`chargingRequired = false`), ngược lại tự động tìm và chèn điểm dừng sạc tối ưu dọc hành lang tuyến."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Kế hoạch hành trình EV hoàn chỉnh kèm các chặng và điểm dừng."),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Tham số năng lượng hoặc tọa độ không hợp lệ.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Không tìm thấy tuyến đường trên đồ thị.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "422",
+                    description = "Không đủ pin để tới bất kỳ trạm sạc phù hợp nào hoặc vượt quá maxStops.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "500",
+                    description = "Lỗi hệ thống ngoài dự kiến.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            )
+    })
+    @PostMapping("/plan-trip")
+    public EvTripPlanResponse planEvTrip(@Valid @RequestBody EvTripPlanRequest request) {
+        return routeRestMapper.toEvTripPlanResponse(
+                planEvTripUseCase.execute(routeRestMapper.toPlanEvTripCommand(request))
         );
     }
 }

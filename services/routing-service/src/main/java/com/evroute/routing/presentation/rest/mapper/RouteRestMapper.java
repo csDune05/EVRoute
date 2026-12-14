@@ -2,10 +2,14 @@ package com.evroute.routing.presentation.rest.mapper;
 
 import com.evroute.routing.application.dto.ComputePointToPointRouteCommand;
 import com.evroute.routing.application.dto.FindBestStationRouteCommand;
+import com.evroute.routing.application.dto.PlanEvTripCommand;
 import com.evroute.routing.common.model.GeoPoint;
 import com.evroute.routing.domain.enums.RouteObjective;
 import com.evroute.routing.domain.model.entity.BestStationRouteResult;
+import com.evroute.routing.domain.model.entity.EvTripPlan;
+import com.evroute.routing.domain.model.entity.PlannedChargingStop;
 import com.evroute.routing.domain.model.entity.PointToPointRoute;
+import com.evroute.routing.domain.model.entity.TripLeg;
 import com.evroute.routing.domain.model.projection.EvaluatedStationCandidate;
 import com.evroute.routing.domain.model.projection.RankedStationRoute;
 import com.evroute.routing.domain.model.projection.StationReadCandidate;
@@ -17,16 +21,21 @@ import com.evroute.routing.domain.model.valueobject.RouteStep;
 import com.evroute.routing.domain.model.valueobject.RouteSummary;
 import com.evroute.routing.domain.model.valueobject.SnappedPoint;
 import com.evroute.routing.domain.model.valueobject.StationCandidateFilter;
+import com.evroute.routing.domain.model.valueobject.VehicleEnergyProfile;
 import com.evroute.routing.presentation.rest.dto.request.BestStationRouteRequest;
+import com.evroute.routing.presentation.rest.dto.request.EvTripPlanRequest;
 import com.evroute.routing.presentation.rest.dto.request.GeoPointRequest;
 import com.evroute.routing.presentation.rest.dto.request.PointToPointRouteRequest;
 import com.evroute.routing.presentation.rest.dto.request.RankingWeightsRequest;
 import com.evroute.routing.presentation.rest.dto.request.StationCandidateFilterRequest;
 import com.evroute.routing.presentation.rest.dto.request.StationRankingPreferenceRequest;
+import com.evroute.routing.presentation.rest.dto.request.VehicleEnergyProfileRequest;
 import com.evroute.routing.presentation.rest.dto.response.BestStationRouteResponse;
 import com.evroute.routing.presentation.rest.dto.response.CriterionScoreResponse;
+import com.evroute.routing.presentation.rest.dto.response.EvTripPlanResponse;
 import com.evroute.routing.presentation.rest.dto.response.GeoJsonLineStringResponse;
 import com.evroute.routing.presentation.rest.dto.response.GeoPointResponse;
+import com.evroute.routing.presentation.rest.dto.response.PlannedChargingStopResponse;
 import com.evroute.routing.presentation.rest.dto.response.PointToPointRouteResponse;
 import com.evroute.routing.presentation.rest.dto.response.RankedStationRouteResponse;
 import com.evroute.routing.presentation.rest.dto.response.RankingWeightsResponse;
@@ -34,6 +43,7 @@ import com.evroute.routing.presentation.rest.dto.response.RouteStepResponse;
 import com.evroute.routing.presentation.rest.dto.response.RouteSummaryResponse;
 import com.evroute.routing.presentation.rest.dto.response.SnappedPointResponse;
 import com.evroute.routing.presentation.rest.dto.response.StationCandidateSnapshotResponse;
+import com.evroute.routing.presentation.rest.dto.response.TripLegResponse;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -84,6 +94,46 @@ public class RouteRestMapper {
                 includeGeometry,
                 filter,
                 weights
+        );
+    }
+
+    public PlanEvTripCommand toPlanEvTripCommand(EvTripPlanRequest request) {
+        RouteObjective objective = request.routeObjective() != null ? request.routeObjective() : RouteObjective.FASTEST;
+        int corridorBuffer = request.corridorBufferMeters() != null
+                ? request.corridorBufferMeters()
+                : PlanEvTripCommand.DEFAULT_CORRIDOR_BUFFER_METERS;
+        int maxStops = request.maxStops() != null ? request.maxStops() : PlanEvTripCommand.DEFAULT_MAX_STOPS;
+        boolean includeGeometry = request.includeGeometry() == null || request.includeGeometry();
+
+        return new PlanEvTripCommand(
+                toGeoPoint(request.origin()),
+                toGeoPoint(request.destination()),
+                request.vehicleProfile(),
+                objective,
+                toVehicleEnergyProfile(request.vehicleEnergy()),
+                corridorBuffer,
+                maxStops,
+                includeGeometry,
+                toStationCandidateFilter(request.stationFilters()),
+                toEffectiveRankingWeights(request.ranking())
+        );
+    }
+
+    public VehicleEnergyProfile toVehicleEnergyProfile(VehicleEnergyProfileRequest request) {
+        double minArrivalSoc = request.minArrivalSocPercent() != null
+                ? request.minArrivalSocPercent()
+                : VehicleEnergyProfile.DEFAULT_MIN_ARRIVAL_SOC;
+        double targetChargeSoc = request.targetChargeSocPercent() != null
+                ? request.targetChargeSocPercent()
+                : VehicleEnergyProfile.DEFAULT_TARGET_CHARGE_SOC;
+
+        return new VehicleEnergyProfile(
+                request.batteryCapacityKwh(),
+                request.currentSocPercent(),
+                minArrivalSoc,
+                targetChargeSoc,
+                request.consumptionKwhPer100Km(),
+                request.maxVehicleChargePowerKw()
         );
     }
 
@@ -139,6 +189,52 @@ public class RouteRestMapper {
                 result.evaluatedCandidateCount(),
                 result.recommendations().stream().map(this::toRankedStationRouteResponse).toList(),
                 result.generatedAt()
+        );
+    }
+
+    public EvTripPlanResponse toEvTripPlanResponse(EvTripPlan plan) {
+        return new EvTripPlanResponse(
+                plan.vehicleProfile(),
+                plan.routeObjective(),
+                plan.chargingRequired(),
+                roundOneDecimal(plan.totalDistanceMeters()),
+                roundOneDecimal(plan.totalDrivingSeconds()),
+                roundOneDecimal(plan.totalChargingSeconds()),
+                roundOneDecimal(plan.totalTripSeconds()),
+                roundTwoDecimals(plan.estimatedTotalEnergyKwh()),
+                roundOneDecimal(plan.startingSocPercent()),
+                roundOneDecimal(plan.estimatedFinalArrivalSocPercent()),
+                plan.legs().stream().map(this::toTripLegResponse).toList(),
+                plan.chargingStops().stream().map(this::toPlannedChargingStopResponse).toList(),
+                plan.generatedAt()
+        );
+    }
+
+    public TripLegResponse toTripLegResponse(TripLeg leg) {
+        return new TripLegResponse(
+                leg.legIndex(),
+                leg.fromLabel(),
+                leg.toLabel(),
+                roundOneDecimal(leg.distanceMeters()),
+                roundOneDecimal(leg.durationSeconds()),
+                roundTwoDecimals(leg.energyConsumedKwh()),
+                roundOneDecimal(leg.departureSocPercent()),
+                roundOneDecimal(leg.arrivalSocPercent()),
+                toGeoJsonLineStringResponse(leg.geometry())
+        );
+    }
+
+    public PlannedChargingStopResponse toPlannedChargingStopResponse(PlannedChargingStop stop) {
+        return new PlannedChargingStopResponse(
+                stop.stopOrder(),
+                toStationCandidateSnapshotResponse(stop.station()),
+                roundOneDecimal(stop.arrivalSocPercent()),
+                roundOneDecimal(stop.targetSocPercent()),
+                roundTwoDecimals(stop.energyAddedKwh()),
+                roundOneDecimal(stop.estimatedChargePowerKw()),
+                roundOneDecimal(stop.estimatedChargingSeconds()),
+                roundOneDecimal(stop.detourDistanceMeters()),
+                stop.scoreBreakdown().stream().map(this::toCriterionScoreResponse).toList()
         );
     }
 

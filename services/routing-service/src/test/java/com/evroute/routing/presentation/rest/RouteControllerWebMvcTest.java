@@ -2,8 +2,10 @@ package com.evroute.routing.presentation.rest;
 
 import com.evroute.routing.application.dto.ComputePointToPointRouteCommand;
 import com.evroute.routing.application.dto.FindBestStationRouteCommand;
+import com.evroute.routing.application.dto.PlanEvTripCommand;
 import com.evroute.routing.application.usecase.ComputePointToPointRouteUseCase;
 import com.evroute.routing.application.usecase.FindRouteToBestStationUseCase;
+import com.evroute.routing.application.usecase.PlanEvTripUseCase;
 import com.evroute.routing.common.constants.TraceConstants;
 import com.evroute.routing.common.error.DomainException;
 import com.evroute.routing.common.model.GeoPoint;
@@ -18,7 +20,9 @@ import com.evroute.routing.domain.enums.StationStatus;
 import com.evroute.routing.domain.enums.VehicleProfileCode;
 import com.evroute.routing.domain.error.RouteErrorCode;
 import com.evroute.routing.domain.model.entity.BestStationRouteResult;
+import com.evroute.routing.domain.model.entity.EvTripPlan;
 import com.evroute.routing.domain.model.entity.PointToPointRoute;
+import com.evroute.routing.domain.model.entity.TripLeg;
 import com.evroute.routing.domain.model.projection.EvaluatedStationCandidate;
 import com.evroute.routing.domain.model.projection.RankedStationRoute;
 import com.evroute.routing.domain.model.projection.StationReadCandidate;
@@ -60,6 +64,9 @@ class RouteControllerWebMvcTest {
 
     @MockitoBean
     private FindRouteToBestStationUseCase findRouteToBestStationUseCase;
+
+    @MockitoBean
+    private PlanEvTripUseCase planEvTripUseCase;
 
     @Test
     void calculatePointToPointRoute_shouldReturn200WithGeoJsonLonLatOrder() throws Exception {
@@ -256,5 +263,79 @@ class RouteControllerWebMvcTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("NO_SUITABLE_STATION_FOUND"))
                 .andExpect(jsonPath("$.traceId").value("trace-best-404"));
+    }
+
+    @Test
+    void planEvTrip_shouldReturn200WithDirectTripResponse() throws Exception {
+        EvTripPlan plan = new EvTripPlan(
+                VehicleProfileCode.CAR,
+                RouteObjective.FASTEST,
+                false,
+                10963.9,
+                808.5,
+                0.0,
+                808.5,
+                1.81,
+                80.0,
+                77.0,
+                List.of(new TripLeg(1, "Điểm xuất phát", "Điểm đích", 10963.9, 808.5, 1.81, 80.0, 77.0, null)),
+                List.of(),
+                Instant.parse("2026-12-14T08:00:00Z")
+        );
+        when(planEvTripUseCase.execute(any(PlanEvTripCommand.class))).thenReturn(plan);
+
+        String requestJson = """
+                {
+                  "origin": { "latitude": 21.028511, "longitude": 105.854165 },
+                  "destination": { "latitude": 21.020500, "longitude": 105.764000 },
+                  "vehicleProfile": "CAR",
+                  "vehicleEnergy": {
+                    "batteryCapacityKwh": 59.6,
+                    "currentSocPercent": 80,
+                    "consumptionKwhPer100Km": 16.5
+                  },
+                  "includeGeometry": false
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/routes/plan-trip")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.chargingRequired").value(false))
+                .andExpect(jsonPath("$.totalDistanceMeters").value(10963.9))
+                .andExpect(jsonPath("$.legs[0].legIndex").value(1))
+                .andExpect(jsonPath("$.chargingStops").isEmpty());
+    }
+
+    @Test
+    void planEvTrip_shouldReturn422ProblemDetails_whenUnreachableWithBattery() throws Exception {
+        when(planEvTripUseCase.execute(any(PlanEvTripCommand.class)))
+                .thenThrow(new DomainException(RouteErrorCode.UNREACHABLE_WITH_BATTERY));
+
+        String requestJson = """
+                {
+                  "origin": { "latitude": 21.028511, "longitude": 105.854165 },
+                  "destination": { "latitude": 21.258100, "longitude": 105.849500 },
+                  "vehicleProfile": "CAR",
+                  "vehicleEnergy": {
+                    "batteryCapacityKwh": 10.0,
+                    "currentSocPercent": 15.5,
+                    "minArrivalSocPercent": 15,
+                    "targetChargeSocPercent": 80,
+                    "consumptionKwhPer100Km": 30.0
+                  }
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/routes/plan-trip")
+                        .header(TraceConstants.TRACE_ID_HEADER, "trace-trip-422")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("UNREACHABLE_WITH_BATTERY"))
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.traceId").value("trace-trip-422"));
     }
 }

@@ -9,6 +9,7 @@ import com.evroute.routing.domain.enums.StationServiceType;
 import com.evroute.routing.domain.enums.StationStatus;
 import com.evroute.routing.domain.enums.VehicleProfileCode;
 import com.evroute.routing.domain.model.projection.StationReadCandidate;
+import com.evroute.routing.domain.model.valueobject.GeoLineString;
 import com.evroute.routing.domain.model.valueobject.OpeningPeriodRule;
 import com.evroute.routing.domain.model.valueobject.PriceRule;
 import com.evroute.routing.domain.model.valueobject.StationCandidateFilter;
@@ -114,6 +115,88 @@ public class StationReadModelCandidateQuery {
             LIMIT :maxCandidates
             """;
 
+    private static final String BASE_CORRIDOR_CAR = """
+            SELECT
+                station_id,
+                name,
+                address,
+                latitude,
+                longitude,
+                status,
+                timezone,
+                service_types,
+                connector_type_codes,
+                current_types,
+                maximum_power_kw,
+                opening_hours_known,
+                opening_periods_json::text AS opening_periods_json,
+                services_json::text AS services_json,
+                car_node_id AS target_node_id,
+                car_snap_distance_m AS snap_distance_m,
+                overall_availability_state,
+                total_operational_ports,
+                total_available_ports,
+                total_operational_swap_slots,
+                total_ready_batteries,
+                availability_observed_at
+            FROM routing.station_read_model
+            WHERE profile_synced = true
+              AND status = 'ACTIVE'
+              AND geom IS NOT NULL
+              AND car_node_id IS NOT NULL
+              AND ST_DWithin(
+                  geom::geography,
+                  ST_GeomFromText(:corridorWkt, :srid)::geography,
+                  :corridorBufferMeters
+              )
+            """;
+
+    private static final String BASE_CORRIDOR_MOTORCYCLE = """
+            SELECT
+                station_id,
+                name,
+                address,
+                latitude,
+                longitude,
+                status,
+                timezone,
+                service_types,
+                connector_type_codes,
+                current_types,
+                maximum_power_kw,
+                opening_hours_known,
+                opening_periods_json::text AS opening_periods_json,
+                services_json::text AS services_json,
+                motorcycle_node_id AS target_node_id,
+                motorcycle_snap_distance_m AS snap_distance_m,
+                overall_availability_state,
+                total_operational_ports,
+                total_available_ports,
+                total_operational_swap_slots,
+                total_ready_batteries,
+                availability_observed_at
+            FROM routing.station_read_model
+            WHERE profile_synced = true
+              AND status = 'ACTIVE'
+              AND geom IS NOT NULL
+              AND motorcycle_node_id IS NOT NULL
+              AND ST_DWithin(
+                  geom::geography,
+                  ST_GeomFromText(:corridorWkt, :srid)::geography,
+                  :corridorBufferMeters
+              )
+            """;
+
+    private static final String CORRIDOR_ORDER_AND_LIMIT = """
+            ORDER BY ST_Distance(
+                geom::geography,
+                ST_GeomFromText(:corridorWkt, :srid)::geography
+            ) ASC, station_id ASC
+            LIMIT :maxCandidates
+            """;
+
+    private static final int MAX_CORRIDOR_WKT_VERTICES = 80;
+
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
 
@@ -136,6 +219,33 @@ public class StationReadModelCandidateQuery {
 
         appendFilterClauses(sql, params, filter);
         sql.append(ORDER_AND_LIMIT);
+
+        return jdbcTemplate.query(sql.toString(), params, this::mapRow);
+    }
+
+    public List<StationReadCandidate> findCandidatesAlongCorridor(
+            GeoLineString corridorLine,
+            VehicleProfileCode vehicleProfile,
+            int corridorBufferMeters,
+            StationCandidateFilter filter,
+            int maxCandidates
+    ) {
+        String corridorWkt = WktLineStringParser.toSimplifiedWkt(corridorLine, MAX_CORRIDOR_WKT_VERTICES);
+        if (corridorWkt == null) {
+            return List.of();
+        }
+
+        StringBuilder sql = new StringBuilder(
+                vehicleProfile == VehicleProfileCode.MOTORCYCLE ? BASE_CORRIDOR_MOTORCYCLE : BASE_CORRIDOR_CAR
+        );
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("corridorWkt", corridorWkt)
+                .addValue("srid", GeoConstants.SRID_WGS84)
+                .addValue("corridorBufferMeters", corridorBufferMeters)
+                .addValue("maxCandidates", maxCandidates);
+
+        appendFilterClauses(sql, params, filter);
+        sql.append(CORRIDOR_ORDER_AND_LIMIT);
 
         return jdbcTemplate.query(sql.toString(), params, this::mapRow);
     }
