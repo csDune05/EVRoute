@@ -1,0 +1,840 @@
+openapi: 3.0.3
+info:
+  title: EVRoute IAM Service API
+  version: 1.0.0
+  description: |
+    Identity & Access Management (IAM) REST API for the EVRoute platform.
+
+    Supports three access modes across EVRoute:
+    - **Guest** (unauthenticated): public map exploration, station discovery, routing, and statistics.
+    - **USER** (authenticated): personal profile, password management, saved EV vehicles, and favorite stations.
+    - **ADMIN** (authenticated admin): station administration, system health, and user governance.
+
+    Authentication uses short-lived JWT Access Tokens (`HS256`) combined with rotated, SHA-256-hashed Refresh Tokens.
+    All errors conform to RFC 9457 (`application/problem+json`) with machine-readable `code` and `traceId`.
+servers:
+  - url: http://localhost:8080/iam
+    description: Via EVRoute API Gateway
+  - url: http://localhost:5003
+    description: Direct local development
+
+tags:
+  - name: Operations
+    description: Service health and database readiness checks.
+  - name: Authentication
+    description: Registration, login, refresh token rotation, and session logout.
+  - name: User Profile
+    description: Authenticated user profile, password updates, saved EV vehicles, and favorite stations.
+  - name: Admin Users
+    description: Administrator user governance (list, lock/unlock, role management).
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [Operations]
+      operationId: getIamHealth
+      summary: Check iam-service readiness
+      responses:
+        '200':
+          description: Service and PostgreSQL connection are healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Database or service temporarily unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /api/v1/auth/register:
+    post:
+      tags: [Authentication]
+      operationId: registerUser
+      summary: Register a new USER account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Account created and initial token pair issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email already registered.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /api/v1/auth/login:
+    post:
+      tags: [Authentication]
+      operationId: loginUser
+      summary: Authenticate with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: refreshAuthToken
+      summary: Rotate refresh token and obtain a new access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: New access and refresh tokens issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logoutSession
+      summary: Revoke a single refresh token session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Session revoked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/v1/auth/logout-all:
+    post:
+      tags: [Authentication]
+      operationId: logoutAllSessions
+      summary: Revoke all active refresh tokens of the authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: All sessions revoked.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/me:
+    get:
+      tags: [User Profile]
+      operationId: getCurrentUserProfile
+      summary: Get profile of authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current user profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [User Profile]
+      operationId: updateCurrentUserProfile
+      summary: Update profile details (fullName, phoneNumber)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated user profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/me/change-password:
+    post:
+      tags: [User Profile]
+      operationId: changeCurrentUserPassword
+      summary: Change password and revoke other refresh sessions
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Password updated.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/me/vehicles:
+    get:
+      tags: [User Profile]
+      operationId: listMyVehicles
+      summary: List personal EV vehicles of authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Personal EV vehicles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserVehicleResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [User Profile]
+      operationId: createMyVehicle
+      summary: Add a personal EV vehicle profile
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertUserVehicleRequest'
+      responses:
+        '201':
+          description: Vehicle created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserVehicleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/me/vehicles/{vehicleId}:
+    put:
+      tags: [User Profile]
+      operationId: updateMyVehicle
+      summary: Update an owned personal EV vehicle profile
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertUserVehicleRequest'
+      responses:
+        '200':
+          description: Vehicle updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserVehicleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [User Profile]
+      operationId: deleteMyVehicle
+      summary: Delete an owned personal EV vehicle profile
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Vehicle deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/me/favorites:
+    get:
+      tags: [User Profile]
+      operationId: listMyFavoriteStations
+      summary: List favorite stations saved by authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Favorite stations list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FavoriteStationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/me/favorites/{stationId}:
+    put:
+      tags: [User Profile]
+      operationId: saveFavoriteStation
+      summary: Save or update a favorite charging station
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveFavoriteStationRequest'
+      responses:
+        '200':
+          description: Favorite saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoriteStationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      tags: [User Profile]
+      operationId: removeFavoriteStation
+      summary: Remove a charging station from favorites
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Favorite removed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/admin/users:
+    get:
+      tags: [Admin Users]
+      operationId: listAdminUsers
+      summary: Search and paginate user accounts (ADMIN only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/UserRole'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/UserStatus'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Paginated list of users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/admin/users/{userId}/status:
+    patch:
+      tags: [Admin Users]
+      operationId: updateAdminUserStatus
+      summary: Lock or unlock a user account (ADMIN only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserStatusRequest'
+      responses:
+        '200':
+          description: Updated user status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Administrator cannot lock their own account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /api/v1/admin/users/{userId}/role:
+    patch:
+      tags: [Admin Users]
+      operationId: updateAdminUserRole
+      summary: Update a user's role (ADMIN only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRoleRequest'
+      responses:
+        '200':
+          description: Updated user role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Administrator cannot demote their own account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequest:
+      description: Invalid request parameters or payload.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Unauthorized:
+      description: Missing, invalid, or expired credentials/token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Forbidden:
+      description: Insufficient permissions or locked account.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: Requested resource not found.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+  schemas:
+    UserRole:
+      type: string
+      enum: [USER, ADMIN]
+    UserStatus:
+      type: string
+      enum: [ACTIVE, LOCKED]
+    VehicleProfileCode:
+      type: string
+      enum: [CAR, MOTORCYCLE]
+
+    HealthResponse:
+      type: object
+      required: [status, service, timestamp]
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: iam-service
+        timestamp:
+          type: string
+          format: date-time
+
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 8
+          maxLength: 100
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        phoneNumber:
+          type: string
+          maxLength: 20
+          nullable: true
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          minLength: 16
+
+    LogoutRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          minLength: 16
+
+    AuthResponse:
+      type: object
+      required: [tokenType, accessToken, refreshToken, expiresInSeconds, user]
+      properties:
+        tokenType:
+          type: string
+          example: Bearer
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresInSeconds:
+          type: integer
+          format: int64
+        user:
+          $ref: '#/components/schemas/UserProfileResponse'
+
+    UserProfileResponse:
+      type: object
+      required: [id, email, fullName, role, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string
+        phoneNumber:
+          type: string
+          nullable: true
+        role:
+          $ref: '#/components/schemas/UserRole'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    UpdateProfileRequest:
+      type: object
+      required: [fullName]
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        phoneNumber:
+          type: string
+          maxLength: 20
+          nullable: true
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 100
+
+    UpsertUserVehicleRequest:
+      type: object
+      required: [nickname, vehicleProfileCode, batteryCapacityKwh, consumptionKwhPer100km]
+      properties:
+        nickname:
+          type: string
+          minLength: 1
+          maxLength: 80
+        vehicleProfileCode:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        batteryCapacityKwh:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+        consumptionKwhPer100km:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+        preferredConnectorCode:
+          type: string
+          maxLength: 50
+          nullable: true
+        isDefault:
+          type: boolean
+          default: false
+
+    UserVehicleResponse:
+      type: object
+      required:
+        - id
+        - nickname
+        - vehicleProfileCode
+        - batteryCapacityKwh
+        - consumptionKwhPer100km
+        - isDefault
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        nickname:
+          type: string
+        vehicleProfileCode:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        batteryCapacityKwh:
+          type: number
+        consumptionKwhPer100km:
+          type: number
+        preferredConnectorCode:
+          type: string
+          nullable: true
+        isDefault:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SaveFavoriteStationRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 200
+          nullable: true
+
+    FavoriteStationResponse:
+      type: object
+      required: [stationId, createdAt]
+      properties:
+        stationId:
+          type: string
+          format: uuid
+        note:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    UpdateUserStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/UserStatus'
+
+    UpdateUserRoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/UserRole'
+
+    PageMetadata:
+      type: object
+      required: [page, size, totalElements, totalPages, first, last]
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        first:
+          type: boolean
+        last:
+          type: boolean
+
+    AdminUserPageResponse:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserProfileResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+
+    ValidationError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+
+    ProblemDetails:
+      type: object
+      required: [type, title, status, detail, code, traceId, errors]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          nullable: true
+        code:
+          type: string
+        traceId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
