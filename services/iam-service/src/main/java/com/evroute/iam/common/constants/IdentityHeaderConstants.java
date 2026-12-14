@@ -8,6 +8,10 @@ public final class IdentityHeaderConstants {
     public static final String USER_EMAIL_HEADER = "X-User-Email";
     public static final String USER_ROLE_HEADER = "X-User-Role";
 
+    public static final String ATTR_USER_ID = "evroute.auth.userId";
+    public static final String ATTR_USER_EMAIL = "evroute.auth.email";
+    public static final String ATTR_USER_ROLE = "evroute.auth.role";
+
     private IdentityHeaderConstants() {
     }
 }
