@@ -2,6 +2,20 @@ package com.evroute.gateway.error;
 
 public enum GatewayErrorCode {
 
+    AUTH_REQUIRED(
+            "AUTH_REQUIRED",
+            401,
+            "https://evroute.vn/problems/auth-required",
+            "Yêu cầu đăng nhập",
+            "Bạn cần đăng nhập hoặc cung cấp token hợp lệ để truy cập tài nguyên này."
+    ),
+    FORBIDDEN(
+            "FORBIDDEN",
+            403,
+            "https://evroute.vn/problems/forbidden",
+            "Không có quyền truy cập",
+            "Tài khoản của bạn không đủ quyền thực hiện thao tác này."
+    ),
     INTERNAL_ACCESS_DENIED(
             "INTERNAL_ACCESS_DENIED",
             403,

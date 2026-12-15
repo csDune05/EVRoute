@@ -58,9 +58,30 @@ spring:
                 - Path=/routing/swagger-ui.html,/routing/swagger-ui/**,/routing/v3/api-docs,/routing/v3/api-docs/**
               filters:
                 - StripPrefix=1
+            - id: iam-api
+              uri: ${IAM_SERVICE_URL:http://localhost:5003}
+              predicates:
+                - Path=/iam/api/**
+              filters:
+                - StripPrefix=1
+                - RemoveRequestHeader=Origin
+                - RemoveResponseHeader=Access-Control-Allow-Origin
+                - RemoveResponseHeader=Access-Control-Allow-Credentials
+                - RemoveResponseHeader=Access-Control-Allow-Methods
+                - RemoveResponseHeader=Access-Control-Allow-Headers
+                - RemoveResponseHeader=Access-Control-Expose-Headers
+            - id: iam-docs
+              uri: ${IAM_SERVICE_URL:http://localhost:5003}
+              predicates:
+                - Path=/iam/swagger-ui.html,/iam/swagger-ui/**,/iam/v3/api-docs,/iam/v3/api-docs/**
+              filters:
+                - StripPrefix=1
 
 evroute:
   gateway:
+    jwt:
+      secret: ${JWT_SECRET:evroute-dev-jwt-secret-change-in-production-minimum-32-bytes}
+      issuer: ${JWT_ISSUER:evroute-iam}
     cors:
       allowed-origins:
         - ${CORS_ALLOWED_ORIGIN_1:http://localhost:3000}

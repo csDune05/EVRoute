@@ -6,12 +6,13 @@ import java.time.Duration;
 import java.util.List;
 
 @ConfigurationProperties(prefix = "evroute.gateway")
-public record GatewayProperties(CorsProperties cors) {
+public record GatewayProperties(CorsProperties cors, JwtProperties jwt) {
 
     public GatewayProperties {
         cors = cors == null
                 ? new CorsProperties(List.of(), List.of(), List.of(), List.of(), false, Duration.ofHours(1))
                 : cors;
+        jwt = jwt == null ? new JwtProperties("", "evroute-iam") : jwt;
     }
 
     public record CorsProperties(
@@ -29,6 +30,14 @@ public record GatewayProperties(CorsProperties cors) {
             allowedHeaders = allowedHeaders == null ? List.of() : List.copyOf(allowedHeaders);
             exposedHeaders = exposedHeaders == null ? List.of() : List.copyOf(exposedHeaders);
             maxAge = maxAge == null ? Duration.ofHours(1) : maxAge;
+        }
+    }
+
+    public record JwtProperties(String secret, String issuer) {
+
+        public JwtProperties {
+            secret = secret == null ? "" : secret;
+            issuer = (issuer == null || issuer.isBlank()) ? "evroute-iam" : issuer;
         }
     }
 }

@@ -31,13 +31,15 @@ This document defines the concrete runtime architecture of **EVRoute** — an el
 | Component | Responsibility | Tech Stack | Port | Exposure |
 |-----------|----------------|------------|------|----------|
 | **Frontend Client** *(planned)* | Web / mobile EV map UI, station discovery, multi-criteria routing, trip planning | React / Vite (or Mobile) | `3000` / `5173` | Client-side |
-| **API Gateway (`gateway`)** | Single public HTTP entry point, path-prefix routing, CORS, `X-Trace-Id` propagation, `/internal/**` isolation, Swagger UI proxy | Java 21, Spring Boot 4.2, Spring Cloud Gateway Server WebMVC | `8080` | Public (`host:8080`) |
+| **API Gateway (`gateway`)** | Single public HTTP entry point, path-prefix routing, centralized CORS, JWT verification & RBAC enforcement (`Guest`/`USER`/`ADMIN`), `X-Trace-Id` propagation, `/internal/**` isolation, Swagger UI proxy | Java 21, Spring Boot 4.2, Spring Cloud Gateway Server WebMVC, JJWT | `8080` | Public (`host:8080`) |
 | **Charging Infrastructure Service** | Authoritative station catalog, connectors, swap cabinets, pricing, availability, statistics, admin CRUD, transactional outbox relay, internal snapshot sync | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, PostGIS, Spring Kafka | `5001` | Internal (`evroute-net` only) |
 | **Routing Service** | Road-graph routing (`CAR`, `MOTORCYCLE`), `pgr_bdDijkstra`, `1-to-Many pgr_dijkstraCost`, dynamic weighted multi-criteria station ranking, EV battery trip planning, Kafka read-model consumer | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, PostGIS, pgRouting 4.0, Spring Kafka | `5002` | Internal (`evroute-net` only) |
+| **IAM Service** | User & Admin authentication (JWT Access + rotated SHA-256 Refresh Tokens), profile & password management, personal EV vehicles, favorite stations, admin user governance | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, BCrypt, JJWT | `5003` | Internal (`evroute-net` only) |
 | **Apache Kafka (KRaft)** | Asynchronous event backbone carrying station profile (compacted) and availability (3-day retention) streams | Apache Kafka `3.9.0` (KRaft, no ZooKeeper) | `29092` (internal) / `9092` (host dev) | Internal + dev localhost |
 | **Kafka UI** *(optional `tools` profile)* | Inspect topics, partitions, consumer-group lag, and message payloads during development | `provectuslabs/kafka-ui` | `8090` | Local dev (`--profile tools`) |
 | **Charging DB (`evroute_charging_infrastructure`)** | Stores stations, services, connectors, swap capabilities, prices, opening hours, administrative areas, and `public.outbox_events` | PostgreSQL 18 + PostGIS 3.6 | `5432` | Private DB |
 | **Routing DB (`evroute_routing`)** | Stores `routing.vehicle_profile`, `routing.road_node` (`580k+`), `routing.road_edge` (`703k+`), `routing.road_edge_profile` (`1.4M+`, `is_main_component`), and `routing.station_read_model` | PostgreSQL 18 + PostGIS 3.6 + pgRouting 4.0 | `5432` | Private DB |
+| **IAM DB (`evroute_iam`)** | Stores `users`, `refresh_tokens`, `user_vehicles`, and `user_favorite_stations` | PostgreSQL 18 | `5432` | Private DB |
 
 ---
 
@@ -72,7 +74,9 @@ This document defines the concrete runtime architecture of **EVRoute** — an el
 | `/charging-infrastructure/swagger-ui/**`, `/v3/api-docs/**` | `charging-infrastructure-service:5001` | `/swagger-ui/**`, `/v3/api-docs/**` | Rewritten with `X-Forwarded-Prefix` |
 | `/routing/api/**` | `routing-service:5002` | `/api/**` | `StripPrefix=1`, centralized CORS |
 | `/routing/swagger-ui/**`, `/v3/api-docs/**` | `routing-service:5002` | `/swagger-ui/**`, `/v3/api-docs/**` | Rewritten with `X-Forwarded-Prefix` |
-| `/internal/**` *(any prefix)* | *Blocked* | *404 Not Found* | Never exposed externally |
+| `/iam/api/**` | `iam-service:5003` | `/api/**` | `StripPrefix=1`, JWT RBAC (`/users/me/**` → auth, `/admin/**` → `ADMIN`) |
+| `/iam/swagger-ui/**`, `/v3/api-docs/**` | `iam-service:5003` | `/swagger-ui/**`, `/v3/api-docs/**` | Rewritten with `X-Forwarded-Prefix` |
+| `/internal/**` *(any prefix)* | *Blocked* | *403 Forbidden* | Never exposed externally |
 
 ---
 
@@ -209,3 +213,4 @@ Each service's REST contract and Kafka event contract (`x-async-events`) are mai
 |---------|--------------------|------------|
 | **Charging Infrastructure Service** | [`docs/api-specs/charging-infrastructure-service.yaml`](api-specs/charging-infrastructure-service.yaml) | 15 REST endpoints (discovery, map pins, nearby PostGIS, detail, availability, statistics, admin CRUD, internal snapshot sync) + Kafka producer schemas (`station-profile.v1`, `station-availability.v1`) |
 | **Routing Service** | [`docs/api-specs/routing-service.yaml`](api-specs/routing-service.yaml) | 5 REST endpoints (`health`, `vehicle-profiles`, `routes/point-to-point`, `routes/to-best-station`, `routes/plan-trip`) + Kafka consumer contract (`routing-service-station-sync`) |
+| **IAM Service** | [`docs/api-specs/iam-service.yaml`](api-specs/iam-service.yaml) | Auth (`register`, `login`, `refresh`, `logout`, `logout-all`), user profile & password, personal EV vehicles, favorite stations, and ADMIN user governance |
