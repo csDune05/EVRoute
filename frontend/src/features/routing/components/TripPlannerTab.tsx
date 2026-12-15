@@ -88,6 +88,7 @@ export function TripPlannerTab() {
 
   const [isFormOpen, setIsFormOpen] = useState(!tripPlanResult);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+  const [isPresetCatalogOpen, setIsPresetCatalogOpen] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [expandedStopOrder, setExpandedStopOrder] = useState<number | null>(null);
   const [fitVersion, setFitVersion] = useState(() =>
@@ -142,6 +143,15 @@ export function TripPlannerTab() {
   const matchingPresets = useMemo(
     () => getPresetsForProfile(effectiveDraft.vehicleProfile),
     [effectiveDraft.vehicleProfile],
+  );
+
+  const carPresetCount = useMemo(
+    () => getPresetsForProfile(VehicleProfileCode.CAR).length,
+    [],
+  );
+  const motorcyclePresetCount = useMemo(
+    () => getPresetsForProfile(VehicleProfileCode.MOTORCYCLE).length,
+    [],
   );
 
   const connectorOptions = useMemo(
@@ -481,6 +491,8 @@ export function TripPlannerTab() {
             <div className="grid grid-cols-2 rounded-xl border border-border bg-surface-subtle p-1">
               {[VehicleProfileCode.CAR, VehicleProfileCode.MOTORCYCLE].map((code) => {
                 const active = effectiveDraft.vehicleProfile === code;
+                const count =
+                  code === VehicleProfileCode.CAR ? carPresetCount : motorcyclePresetCount;
 
                 return (
                   <button
@@ -499,51 +511,74 @@ export function TripPlannerTab() {
                     ) : (
                       <Bike className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     )}
-                    <span>{code === VehicleProfileCode.CAR ? 'Ô tô điện' : 'Xe máy điện'}</span>
+                    <span>
+                      {code === VehicleProfileCode.CAR ? 'Ô tô điện' : 'Xe máy điện'} ({count})
+                    </span>
                   </button>
                 );
               })}
             </div>
 
-            {isAuthenticated && matchingUserVehicles.length > 0 ? (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-                {matchingUserVehicles.map((vehicle) => {
-                  const selected = activeUserVehicle?.id === vehicle.id;
-
-                  return (
-                    <button
-                      key={vehicle.id}
-                      type="button"
-                      onClick={() =>
-                        setTripPlannerDraft((prev) => ({
-                          ...prev,
-                          ...mapUserVehicleToTripPatch(vehicle),
-                        }))
-                      }
-                      className={cn(
-                        'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer',
-                        selected
-                          ? 'border-brand bg-brand-soft text-brand'
-                          : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink-primary',
-                      )}
-                    >
-                      {vehicle.isDefault && (
-                        <Star className="h-3 w-3 fill-current shrink-0" aria-hidden="true" />
-                      )}
-                      <span>{vehicle.nickname}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
+            {isAuthenticated && matchingUserVehicles.length > 0 && (
               <div className="space-y-1.5">
-                {isAuthenticated && !isLoadingVehicles && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+                  {matchingUserVehicles.map((vehicle) => {
+                    const selected = activeUserVehicle?.id === vehicle.id;
+
+                    return (
+                      <button
+                        key={vehicle.id}
+                        type="button"
+                        onClick={() =>
+                          setTripPlannerDraft((prev) => ({
+                            ...prev,
+                            ...mapUserVehicleToTripPatch(vehicle),
+                          }))
+                        }
+                        className={cn(
+                          'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer',
+                          selected
+                            ? 'border-brand bg-brand-soft text-brand'
+                            : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink-primary',
+                        )}
+                      >
+                        {vehicle.isDefault && (
+                          <Star className="h-3 w-3 fill-current shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{vehicle.nickname}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPresetCatalogOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-secondary hover:text-brand cursor-pointer"
+                >
+                  <span>
+                    {isPresetCatalogOpen
+                      ? 'Ẩn danh mục mẫu xe phổ biến'
+                      : `Hoặc chọn từ ${matchingPresets.length} mẫu xe phổ biến`}
+                  </span>
+                  {isPresetCatalogOpen ? (
+                    <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            )}
+
+            {(!isAuthenticated || matchingUserVehicles.length === 0 || isPresetCatalogOpen) && (
+              <div className="space-y-1.5">
+                {isAuthenticated && !isLoadingVehicles && matchingUserVehicles.length === 0 && (
                   <p className="ev-caption">
                     Chưa có{' '}
                     {effectiveDraft.vehicleProfile === VehicleProfileCode.CAR
                       ? 'ô tô điện'
                       : 'xe máy điện'}{' '}
-                    cá nhân — đang dùng mẫu gợi ý hoặc bấm{' '}
+                    cá nhân — chọn nhanh mẫu bên dưới hoặc bấm{' '}
                     <button
                       type="button"
                       onClick={() => openProfileModal('vehicles')}
@@ -555,7 +590,7 @@ export function TripPlannerTab() {
                   </p>
                 )}
 
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+                <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto pr-0.5">
                   {matchingPresets.map((preset) => {
                     const selected =
                       !activeUserVehicle && effectiveDraft.selectedPresetId === preset.id;
@@ -571,13 +606,18 @@ export function TripPlannerTab() {
                           }))
                         }
                         className={cn(
-                          'inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer',
+                          'flex flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition-all cursor-pointer',
                           selected
-                            ? 'border-brand bg-brand-soft text-brand'
-                            : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink-primary',
+                            ? 'border-brand bg-brand-soft/65 text-brand'
+                            : 'border-border bg-surface text-ink-primary hover:border-brand/40 hover:bg-brand-soft/30',
                         )}
                       >
-                        <span>{preset.shortName}</span>
+                        <span className="text-xs font-semibold truncate w-full">
+                          {preset.shortName}
+                        </span>
+                        <span className="text-[10.5px] text-ink-muted tabular-nums truncate w-full">
+                          {preset.batteryCapacityKwh} kWh · {preset.consumptionKwhPer100Km} kWh/100km
+                        </span>
                       </button>
                     );
                   })}

@@ -12,8 +12,9 @@ import { Badge, Button, EmptyState, ErrorBanner, Input, Select, Skeleton } from 
 import { VehicleProfileCode } from '@/shared/constants/evEnums';
 import {
   getConnectorOptionsForProfile,
+  getDefaultPresetForProfile,
+  getPresetsForProfile,
   isConnectorCompatibleWithProfile,
-  VN_EV_VEHICLE_PRESETS,
 } from '@/shared/constants/evVehiclePresets';
 import type { EvVehiclePreset } from '@/shared/constants/evVehiclePresets';
 import { VEHICLE_PROFILE_LABELS } from '@/shared/constants/labels';
@@ -231,19 +232,31 @@ function VehicleEditorForm({
     initialVehicle?.preferredConnectorCode ?? 'CCS2',
   );
   const [isDefault, setIsDefault] = useState(initialVehicle?.isDefault ?? isFirstVehicle);
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const connectorOptions = getConnectorOptionsForProfile(vehicleProfileCode);
+  const carPresets = getPresetsForProfile(VehicleProfileCode.CAR);
+  const motorcyclePresets = getPresetsForProfile(VehicleProfileCode.MOTORCYCLE);
+  const activePresets =
+    vehicleProfileCode === VehicleProfileCode.CAR ? carPresets : motorcyclePresets;
 
   const handleProfileChange = (nextProfile: VehicleProfileCode) => {
     setVehicleProfileCode(nextProfile);
+    setSelectedPresetId(null);
     if (!isConnectorCompatibleWithProfile(preferredConnectorCode, nextProfile)) {
       setPreferredConnectorCode(nextProfile === VehicleProfileCode.CAR ? 'CCS2' : '');
+    }
+    if (!initialVehicle) {
+      const fallback = getDefaultPresetForProfile(nextProfile);
+      setBatteryCapacityKwh(String(fallback.batteryCapacityKwh));
+      setConsumptionKwhPer100km(String(fallback.consumptionKwhPer100Km));
     }
   };
 
   const applyPreset = (preset: EvVehiclePreset) => {
+    setSelectedPresetId(preset.id);
     setNickname(preset.name);
     setVehicleProfileCode(preset.vehicleProfileCode);
     setBatteryCapacityKwh(String(preset.batteryCapacityKwh));
@@ -312,43 +325,13 @@ function VehicleEditorForm({
         </button>
       </div>
 
-      {!initialVehicle && (
-        <div className="space-y-1.5">
-          <p className="ev-caption flex items-center gap-1">
-            <Sparkles className="h-3 w-3 text-brand" aria-hidden="true" />
-            <span>Điền nhanh theo mẫu xe phổ biến tại Việt Nam:</span>
-          </p>
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-            {VN_EV_VEHICLE_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => applyPreset(preset)}
-                className="inline-flex h-7 shrink-0 items-center rounded-full border border-border bg-canvas px-2.5 text-[11px] font-semibold text-ink-secondary hover:border-brand/40 hover:bg-brand-soft/40 hover:text-brand whitespace-nowrap cursor-pointer"
-              >
-                {preset.shortName}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <Input
-        label="Tên gợi nhớ"
-        type="text"
-        required
-        maxLength={80}
-        placeholder="VD: VinFast VF e34 của tôi"
-        value={nickname}
-        onChange={(event) => setNickname(event.target.value)}
-        error={fieldErrors.nickname}
-      />
-
-      <div className="space-y-1">
+      <div className="space-y-2">
         <span className="ev-label block">Loại phương tiện</span>
         <div className="grid grid-cols-2 rounded-xl border border-border bg-surface-subtle p-1">
           {[VehicleProfileCode.CAR, VehicleProfileCode.MOTORCYCLE].map((code) => {
             const active = vehicleProfileCode === code;
+            const count =
+              code === VehicleProfileCode.CAR ? carPresets.length : motorcyclePresets.length;
 
             return (
               <button
@@ -367,12 +350,67 @@ function VehicleEditorForm({
                 ) : (
                   <Bike className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 )}
-                <span>{VEHICLE_PROFILE_LABELS[code]}</span>
+                <span>
+                  {VEHICLE_PROFILE_LABELS[code]} ({count})
+                </span>
               </button>
             );
           })}
         </div>
+
+        {!initialVehicle && (
+          <div className="space-y-1.5 rounded-xl border border-border bg-canvas p-2.5">
+            <p className="ev-caption flex items-center gap-1">
+              <Sparkles className="h-3 w-3 text-brand shrink-0" aria-hidden="true" />
+              <span>
+                Chọn nhanh mẫu {VEHICLE_PROFILE_LABELS[vehicleProfileCode].toLowerCase()} để tự điền
+                thông số:
+              </span>
+            </p>
+            <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+              {activePresets.map((preset) => {
+                const isPicked = selectedPresetId === preset.id;
+
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset)}
+                    className={cn(
+                      'flex flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition-all cursor-pointer',
+                      isPicked
+                        ? 'border-brand bg-brand-soft/65 text-brand'
+                        : 'border-border bg-surface text-ink-primary hover:border-brand/40 hover:bg-brand-soft/30',
+                    )}
+                  >
+                    <span className="text-xs font-semibold truncate w-full">
+                      {preset.shortName}
+                    </span>
+                    <span className="text-[10.5px] text-ink-muted tabular-nums truncate w-full">
+                      {preset.batteryCapacityKwh} kWh · {preset.consumptionKwhPer100Km} kWh/100km
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
+
+      <Input
+        label="Tên gợi nhớ"
+        type="text"
+        required
+        maxLength={80}
+        placeholder={
+          vehicleProfileCode === VehicleProfileCode.CAR
+            ? 'VD: VinFast VF 6 Plus của tôi'
+            : 'VD: VinFast Evo200 của tôi'
+        }
+        value={nickname}
+        onChange={(event) => setNickname(event.target.value)}
+        error={fieldErrors.nickname}
+      />
 
       <div className="grid grid-cols-2 gap-2.5">
         <Input

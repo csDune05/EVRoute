@@ -17,7 +17,9 @@ import {
   RouteObjective,
   VehicleProfileCode,
 } from '@/shared/constants/evEnums';
-import { VN_EV_VEHICLE_PRESETS } from '@/shared/constants/evVehiclePresets';
+import {
+  getDefaultPresetForProfile,
+} from '@/shared/constants/evVehiclePresets';
 
 export interface RoutingSessionProviderProps {
   children: ReactNode;
@@ -41,7 +43,7 @@ const INITIAL_BEST_STATION_DRAFT: BestStationDraftState = {
   requireAvailable: false,
 };
 
-const DEFAULT_PRESET = VN_EV_VEHICLE_PRESETS[1] ?? VN_EV_VEHICLE_PRESETS[0];
+const DEFAULT_PRESET = getDefaultPresetForProfile(VehicleProfileCode.CAR);
 
 const INITIAL_TRIP_PLANNER_DRAFT: TripPlannerDraftState = {
   vehicleSource: 'auto',

@@ -16,6 +16,7 @@ import {
 import {
   getConnectorOptionsForProfile,
   getDefaultPresetForProfile,
+  getPresetsForProfile,
   isConnectorCompatibleWithProfile,
   VN_EV_VEHICLE_PRESETS,
 } from '@/shared/constants/evVehiclePresets';
@@ -103,6 +104,16 @@ describe('tripPlannerHelpers', () => {
   });
 
   it('keeps vehicle profile presets and connector options strictly synchronized', () => {
+    const cars = getPresetsForProfile(VehicleProfileCode.CAR);
+    const motorcycles = getPresetsForProfile(VehicleProfileCode.MOTORCYCLE);
+
+    expect(cars.length).toBeGreaterThanOrEqual(10);
+    expect(motorcycles.length).toBeGreaterThanOrEqual(8);
+    expect(cars.every((item) => item.vehicleProfileCode === VehicleProfileCode.CAR)).toBe(true);
+    expect(
+      motorcycles.every((item) => item.vehicleProfileCode === VehicleProfileCode.MOTORCYCLE),
+    ).toBe(true);
+
     expect(getDefaultPresetForProfile(VehicleProfileCode.CAR).vehicleProfileCode).toBe(
       VehicleProfileCode.CAR,
     );
