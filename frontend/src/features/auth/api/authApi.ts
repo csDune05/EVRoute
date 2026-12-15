@@ -10,7 +10,9 @@ import type {
   RegisterRequest,
   SaveFavoriteStationRequest,
   UpdateProfileRequest,
+  UpsertUserVehicleRequest,
   UserProfileResponse,
+  UserVehicleResponse,
 } from '@/features/auth/types/auth.types';
 
 export async function registerUser(payload: RegisterRequest): Promise<AuthResponse> {
@@ -89,4 +91,40 @@ export async function removeFavoriteStation(stationId: string): Promise<void> {
   await httpClient.delete(
     `${API_PREFIX.IAM}/users/me/favorites/${encodeURIComponent(stationId)}`,
   );
+}
+
+export async function listMyVehicles(signal?: AbortSignal): Promise<UserVehicleResponse[]> {
+  const response = await httpClient.get<UserVehicleResponse[]>(
+    `${API_PREFIX.IAM}/users/me/vehicles`,
+    { signal },
+  );
+
+  return response.data;
+}
+
+export async function createMyVehicle(
+  payload: UpsertUserVehicleRequest,
+): Promise<UserVehicleResponse> {
+  const response = await httpClient.post<UserVehicleResponse>(
+    `${API_PREFIX.IAM}/users/me/vehicles`,
+    payload,
+  );
+
+  return response.data;
+}
+
+export async function updateMyVehicle(
+  vehicleId: string,
+  payload: UpsertUserVehicleRequest,
+): Promise<UserVehicleResponse> {
+  const response = await httpClient.put<UserVehicleResponse>(
+    `${API_PREFIX.IAM}/users/me/vehicles/${encodeURIComponent(vehicleId)}`,
+    payload,
+  );
+
+  return response.data;
+}
+
+export async function deleteMyVehicle(vehicleId: string): Promise<void> {
+  await httpClient.delete(`${API_PREFIX.IAM}/users/me/vehicles/${encodeURIComponent(vehicleId)}`);
 }

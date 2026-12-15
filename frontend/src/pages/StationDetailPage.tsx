@@ -152,7 +152,9 @@ export function StationDetailPage() {
           >
             {isRoutingMode && routingTab === 'best-station'
               ? 'Quay lại danh sách tối ưu'
-              : 'Quay lại bản đồ'}
+              : isRoutingMode && routingTab === 'trip-planner'
+                ? 'Quay lại kế hoạch hành trình'
+                : 'Quay lại bản đồ'}
           </Button>
         }
       />

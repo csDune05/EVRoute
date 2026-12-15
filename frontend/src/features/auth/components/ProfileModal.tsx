@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  Car,
   KeyRound,
   LogOut,
   Mail,
@@ -14,8 +15,11 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { ProfileVehiclesSection } from '@/features/auth/components/ProfileVehiclesSection';
 import { useAuth } from '@/features/auth/context/authContext';
+import type { ProfileModalTab } from '@/features/auth/context/authContext';
 import { useFavoriteStations } from '@/features/auth/hooks/useFavoriteStations';
+import { useUserVehicles } from '@/features/auth/hooks/useUserVehicles';
 import type { UserProfileResponse } from '@/features/auth/types/auth.types';
 import { getFieldErrorMap, isApiProblemError } from '@/shared/api/problemDetails';
 import {
@@ -33,8 +37,6 @@ import { UserRole } from '@/shared/constants/evEnums';
 import { USER_ROLE_LABELS, USER_STATUS_LABELS } from '@/shared/constants/labels';
 import { buildStationDetailPath } from '@/shared/constants/routes';
 import { formatDateTime } from '@/shared/lib/formatters';
-
-type ProfileTab = 'info' | 'favorites' | 'security';
 
 export function ProfileModal() {
   const { user, isProfileModalOpen, closeProfileModal } = useAuth();
@@ -62,7 +64,14 @@ interface ProfileModalBodyProps {
 
 function ProfileModalBody({ user, onClose }: ProfileModalBodyProps) {
   const navigate = useNavigate();
-  const { updateProfile, changePassword, logout, logoutAll } = useAuth();
+  const {
+    profileModalTab,
+    setProfileModalTab,
+    updateProfile,
+    changePassword,
+    logout,
+    logoutAll,
+  } = useAuth();
   const {
     favorites,
     isLoading: isLoadingFavorites,
@@ -72,8 +81,8 @@ function ProfileModalBody({ user, onClose }: ProfileModalBodyProps) {
     isToggling,
     removeFavorite,
   } = useFavoriteStations();
+  const { vehicles } = useUserVehicles();
 
-  const [activeTab, setActiveTab] = useState<ProfileTab>('info');
   const [fullName, setFullName] = useState(user.fullName);
   const [phoneNumber, setPhoneNumber] = useState(user.phoneNumber ?? '');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -89,8 +98,14 @@ function ProfileModalBody({ user, onClose }: ProfileModalBodyProps) {
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const profileTabs: TabItem<ProfileTab>[] = [
+  const profileTabs: TabItem<ProfileModalTab>[] = [
     { value: 'info', label: 'Hồ sơ', icon: <User className="h-3.5 w-3.5" /> },
+    {
+      value: 'vehicles',
+      label: 'Xe EV',
+      icon: <Car className="h-3.5 w-3.5" />,
+      badge: vehicles.length > 0 ? vehicles.length : undefined,
+    },
     {
       value: 'favorites',
       label: 'Yêu thích',
@@ -211,9 +226,15 @@ function ProfileModalBody({ user, onClose }: ProfileModalBodyProps) {
         </div>
       </div>
 
-      <Tabs items={profileTabs} value={activeTab} onChange={setActiveTab} fullWidth />
+      <Tabs
+        items={profileTabs}
+        value={profileModalTab}
+        onChange={setProfileModalTab}
+        fullWidth
+        className="overflow-x-auto [scrollbar-width:none]"
+      />
 
-      {activeTab === 'info' && (
+      {profileModalTab === 'info' && (
         <form onSubmit={(event) => void handleSaveProfile(event)} className="space-y-3.5">
           <Input
             label="Họ và tên"
@@ -263,7 +284,9 @@ function ProfileModalBody({ user, onClose }: ProfileModalBodyProps) {
         </form>
       )}
 
-      {activeTab === 'favorites' && (
+      {profileModalTab === 'vehicles' && <ProfileVehiclesSection />}
+
+      {profileModalTab === 'favorites' && (
         <div className="space-y-2.5">
           {isLoadingFavorites ? (
             <div className="space-y-2">
@@ -329,7 +352,7 @@ function ProfileModalBody({ user, onClose }: ProfileModalBodyProps) {
         </div>
       )}
 
-      {activeTab === 'security' && (
+      {profileModalTab === 'security' && (
         <div className="space-y-4">
           <form onSubmit={(event) => void handleChangePassword(event)} className="space-y-3">
             <Input

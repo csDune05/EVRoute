@@ -3,7 +3,7 @@ import { createContext, useContext } from 'react';
 
 import type { GeoJsonLineString, GeoPoint } from '@/shared/types/common.types';
 
-export type RoutingModeTab = 'point-to-point' | 'best-station';
+export type RoutingModeTab = 'point-to-point' | 'best-station' | 'trip-planner';
 
 export type MapPickTarget = 'ORIGIN' | 'DESTINATION' | null;
 
@@ -26,12 +26,29 @@ export interface RankedRouteMarker {
   isSelected: boolean;
 }
 
+export interface TripRouteLegOverlay {
+  legIndex: number;
+  geometry: GeoJsonLineString;
+}
+
+export interface ChargingStopRouteMarker {
+  stopOrder: number;
+  stationId: string;
+  name: string;
+  location: GeoPoint;
+  arrivalSocPercent: number;
+  targetSocPercent: number;
+  estimatedChargingSeconds: number;
+}
+
 export interface ActiveRouteOverlay {
   origin: MapLocationPoint | null;
   destination: MapLocationPoint | null;
   primaryLine: GeoJsonLineString | null;
   secondaryLines: SecondaryRouteLine[];
   rankedMarkers: RankedRouteMarker[];
+  tripLegs?: TripRouteLegOverlay[];
+  chargingStopMarkers?: ChargingStopRouteMarker[];
   fitVersion: number;
 }
 

@@ -1,12 +1,14 @@
 import L from 'leaflet';
-import { useEffect, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef } from 'react';
 import { Marker, Polyline, Tooltip, useMap } from 'react-leaflet';
 
+import { formatDuration, formatSocPercent } from '@/shared/lib/formatters';
 import { geoJsonLineToLeafletLatLngs, geoPointToLatLng } from '@/shared/lib/geo';
 import { useMapState } from '@/shared/map';
 
 const ROUTE_CASING_COLOR = '#ffffff';
 const ROUTE_PRIMARY_COLOR = '#0284c7';
+const ROUTE_ALT_LEG_COLOR = '#0d9488';
 const ROUTE_SECONDARY_COLOR = '#94a3b8';
 
 const ORIGIN_ICON = L.divIcon({
@@ -38,6 +40,15 @@ function createRankMarkerIcon(rank: number, isSelected: boolean): L.DivIcon {
   });
 }
 
+function createChargingStopMarkerIcon(stopOrder: number): L.DivIcon {
+  return L.divIcon({
+    className: 'ev-charging-stop-marker',
+    html: `<div style="display:flex;align-items:center;justify-content:center;gap:2px;height:30px;padding:0 9px;border-radius:9999px;background:#059669;border:2.5px solid #ffffff;color:#ffffff;font-weight:700;font-size:12px;box-shadow:0 3px 10px rgba(15,23,42,0.3);white-space:nowrap;"><svg width="11" height="11" viewBox="0 0 24 24" fill="#fde047" stroke="#fde047" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>${stopOrder}</span></div>`,
+    iconSize: [40, 30],
+    iconAnchor: [20, 15],
+  });
+}
+
 export function RouteMapLayer() {
   const map = useMap();
   const { routeOverlay, setSelectedRankedStationId, setSelectedStationId } = useMapState();
@@ -57,6 +68,17 @@ export function RouteMapLayer() {
         }))
         .filter((line) => line.positions.length > 0),
     [routeOverlay?.secondaryLines],
+  );
+
+  const tripLegPolylines = useMemo(
+    () =>
+      (routeOverlay?.tripLegs ?? [])
+        .map((leg) => ({
+          legIndex: leg.legIndex,
+          positions: geoJsonLineToLeafletLatLngs(leg.geometry),
+        }))
+        .filter((leg) => leg.positions.length > 0),
+    [routeOverlay?.tripLegs],
   );
 
   const fitVersion = routeOverlay?.fitVersion ?? 0;
@@ -90,6 +112,12 @@ export function RouteMapLayer() {
         points.push(coord);
       }
 
+      for (const leg of tripLegPolylines) {
+        for (const coord of leg.positions) {
+          points.push(coord);
+        }
+      }
+
       if (routeOverlay.origin) {
         points.push(geoPointToLatLng(routeOverlay.origin));
       }
@@ -100,6 +128,10 @@ export function RouteMapLayer() {
 
       for (const marker of routeOverlay.rankedMarkers) {
         points.push(geoPointToLatLng(marker.location));
+      }
+
+      for (const stop of routeOverlay.chargingStopMarkers ?? []) {
+        points.push(geoPointToLatLng(stop.location));
       }
 
       if (points.length < 2) {
@@ -137,7 +169,7 @@ export function RouteMapLayer() {
         });
       }
     }
-  }, [fitVersion, map, primaryPositions, routeOverlay]);
+  }, [fitVersion, map, primaryPositions, routeOverlay, tripLegPolylines]);
 
   if (!routeOverlay) {
     return null;
@@ -165,6 +197,33 @@ export function RouteMapLayer() {
             },
           }}
         />
+      ))}
+
+      {tripLegPolylines.map((leg) => (
+        <Fragment key={`trip-leg-${leg.legIndex}`}>
+          <Polyline
+            positions={leg.positions}
+            pathOptions={{
+              color: ROUTE_CASING_COLOR,
+              weight: 8,
+              opacity: 0.95,
+              lineCap: 'round',
+              lineJoin: 'round',
+            }}
+            interactive={false}
+          />
+          <Polyline
+            positions={leg.positions}
+            pathOptions={{
+              color: leg.legIndex % 2 === 1 ? ROUTE_PRIMARY_COLOR : ROUTE_ALT_LEG_COLOR,
+              weight: 5,
+              opacity: 0.95,
+              lineCap: 'round',
+              lineJoin: 'round',
+            }}
+            interactive={false}
+          />
+        </Fragment>
       ))}
 
       {primaryPositions.length > 0 && (
@@ -221,6 +280,34 @@ export function RouteMapLayer() {
           </Tooltip>
         </Marker>
       )}
+
+      {(routeOverlay.chargingStopMarkers ?? []).map((stop) => (
+        <Marker
+          key={`charging-stop-${stop.stopOrder}-${stop.stationId}`}
+          position={geoPointToLatLng(stop.location)}
+          icon={createChargingStopMarkerIcon(stop.stopOrder)}
+          zIndexOffset={970}
+          eventHandlers={{
+            click: (event) => {
+              L.DomEvent.stopPropagation(event);
+              setSelectedStationId(stop.stationId);
+            },
+          }}
+        >
+          <Tooltip direction="top" offset={[0, -16]} opacity={0.96}>
+            <div className="max-w-[220px] space-y-0.5">
+              <p className="truncate text-xs font-semibold text-ink-primary">
+                Trạm dừng #{stop.stopOrder} · {stop.name}
+              </p>
+              <p className="text-[11px] font-medium text-brand tabular-nums">
+                Pin {formatSocPercent(stop.arrivalSocPercent)} →{' '}
+                {formatSocPercent(stop.targetSocPercent)} · Sạc{' '}
+                {formatDuration(stop.estimatedChargingSeconds)}
+              </p>
+            </div>
+          </Tooltip>
+        </Marker>
+      ))}
 
       {routeOverlay.rankedMarkers.map((marker) => (
         <Marker

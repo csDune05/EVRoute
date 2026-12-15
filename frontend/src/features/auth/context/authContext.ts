@@ -9,9 +9,11 @@ import type {
 } from '@/features/auth/types/auth.types';
 
 export type AuthModalTab = 'login' | 'register';
+export type ProfileModalTab = 'info' | 'vehicles' | 'favorites' | 'security';
 
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
 export const AUTH_FAVORITES_QUERY_KEY = ['auth', 'favorites'] as const;
+export const AUTH_VEHICLES_QUERY_KEY = ['auth', 'vehicles'] as const;
 
 export interface OpenAuthModalOptions {
   tab?: AuthModalTab;
@@ -27,11 +29,13 @@ export interface AuthContextValue {
   authModalTab: AuthModalTab;
   authPromptMessage: string | null;
   isProfileModalOpen: boolean;
+  profileModalTab: ProfileModalTab;
   openAuthModal: (options?: OpenAuthModalOptions) => void;
   closeAuthModal: () => void;
   setAuthModalTab: (tab: AuthModalTab) => void;
-  openProfileModal: () => void;
+  openProfileModal: (tab?: ProfileModalTab) => void;
   closeProfileModal: () => void;
+  setProfileModalTab: (tab: ProfileModalTab) => void;
   login: (payload: LoginRequest) => Promise<UserProfileResponse>;
   register: (payload: RegisterRequest) => Promise<UserProfileResponse>;
   logout: () => Promise<void>;

@@ -44,7 +44,7 @@ export function Tabs<T extends string = string>({
             aria-selected={isActive}
             onClick={() => onChange(item.value)}
             className={cn(
-              'inline-flex items-center justify-center gap-1.5 min-h-10 lg:min-h-9 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap',
+              'inline-flex items-center justify-center gap-1.5 min-h-10 lg:min-h-9 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0',
               fullWidth && 'flex-1',
               isActive
                 ? 'bg-surface text-ink-primary shadow-xs border border-border/60'

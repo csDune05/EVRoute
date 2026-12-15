@@ -1,4 +1,4 @@
-import type { UserRole, UserStatus } from '@/shared/constants/evEnums';
+import type { UserRole, UserStatus, VehicleProfileCode } from '@/shared/constants/evEnums';
 
 export interface UserProfileResponse {
   id: string;
@@ -58,4 +58,25 @@ export interface FavoriteStationResponse {
   stationId: string;
   note: string | null;
   createdAt: string;
+}
+
+export interface UpsertUserVehicleRequest {
+  nickname: string;
+  vehicleProfileCode: VehicleProfileCode;
+  batteryCapacityKwh: number;
+  consumptionKwhPer100km: number;
+  preferredConnectorCode?: string | null;
+  isDefault?: boolean;
+}
+
+export interface UserVehicleResponse {
+  id: string;
+  nickname: string;
+  vehicleProfileCode: VehicleProfileCode;
+  batteryCapacityKwh: number;
+  consumptionKwhPer100km: number;
+  preferredConnectorCode: string | null;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
 }

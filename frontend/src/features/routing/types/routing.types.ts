@@ -152,3 +152,65 @@ export interface BestStationRouteResponse {
   recommendations: RankedStationRoute[];
   generatedAt: string;
 }
+
+export interface VehicleEnergyProfile {
+  batteryCapacityKwh: number;
+  currentSocPercent: number;
+  minArrivalSocPercent?: number;
+  targetChargeSocPercent?: number;
+  consumptionKwhPer100Km: number;
+  maxVehicleChargePowerKw?: number | null;
+}
+
+export interface EvTripPlanRequest {
+  origin: GeoPoint;
+  destination: GeoPoint;
+  vehicleProfile: VehicleProfileCode;
+  routeObjective?: RouteObjective;
+  vehicleEnergy: VehicleEnergyProfile;
+  corridorBufferMeters?: number;
+  maxStops?: number;
+  includeGeometry?: boolean;
+  stationFilters?: StationCandidateFilter;
+  ranking?: StationRankingPreference;
+}
+
+export interface TripLeg {
+  legIndex: number;
+  fromLabel: string;
+  toLabel: string;
+  distanceMeters: number;
+  durationSeconds: number;
+  energyConsumedKwh: number;
+  departureSocPercent: number;
+  arrivalSocPercent: number;
+  geometry: GeoJsonLineString | null;
+}
+
+export interface PlannedChargingStop {
+  stopOrder: number;
+  station: StationCandidateSnapshot;
+  arrivalSocPercent: number;
+  targetSocPercent: number;
+  energyAddedKwh: number;
+  estimatedChargePowerKw: number;
+  estimatedChargingSeconds: number;
+  detourDistanceMeters: number;
+  scoreBreakdown: CriterionScore[];
+}
+
+export interface EvTripPlanResponse {
+  vehicleProfile: VehicleProfileCode;
+  routeObjective: RouteObjective;
+  chargingRequired: boolean;
+  totalDistanceMeters: number;
+  totalDrivingSeconds: number;
+  totalChargingSeconds: number;
+  totalTripSeconds: number;
+  estimatedTotalEnergyKwh: number;
+  startingSocPercent: number;
+  estimatedFinalArrivalSocPercent: number;
+  legs: TripLeg[];
+  chargingStops: PlannedChargingStop[];
+  generatedAt: string;
+}

@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 
 import type {
   BestStationRouteResponse,
+  EvTripPlanResponse,
   RankingWeights,
 } from '@/features/routing/types/routing.types';
 import type {
@@ -29,6 +30,27 @@ export interface BestStationDraftState {
   requireAvailable: boolean;
 }
 
+export type TripVehicleSource = 'auto' | 'user-vehicle' | 'preset' | 'manual';
+
+export interface TripPlannerDraftState {
+  vehicleSource: TripVehicleSource;
+  selectedUserVehicleId: string | null;
+  selectedPresetId: string | null;
+  vehicleProfile: VehicleProfileCode;
+  routeObjective: RouteObjective;
+  batteryCapacityKwh: number;
+  currentSocPercent: number;
+  minArrivalSocPercent: number;
+  targetChargeSocPercent: number;
+  consumptionKwhPer100Km: number;
+  maxVehicleChargePowerKw: number | null;
+  preferredConnectorCode: string;
+  corridorBufferMeters: number;
+  maxStops: number;
+  openNow: boolean;
+  rankingPreset: RankingPriorityPreset;
+}
+
 export interface RoutingSessionContextValue {
   pointToPointDraft: PointToPointDraftState;
   setPointToPointDraft: (
@@ -46,6 +68,14 @@ export interface RoutingSessionContextValue {
   setBestStationResult: (result: BestStationRouteResponse | null) => void;
   expandedBreakdownId: string | null;
   setExpandedBreakdownId: (stationId: string | null) => void;
+  tripPlannerDraft: TripPlannerDraftState;
+  setTripPlannerDraft: (
+    updater:
+      | TripPlannerDraftState
+      | ((prev: TripPlannerDraftState) => TripPlannerDraftState),
+  ) => void;
+  tripPlanResult: EvTripPlanResponse | null;
+  setTripPlanResult: (result: EvTripPlanResponse | null) => void;
 }
 
 export const RoutingSessionContext = createContext<RoutingSessionContextValue | null>(null);

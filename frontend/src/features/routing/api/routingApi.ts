@@ -1,6 +1,8 @@
 import type {
   BestStationRouteRequest,
   BestStationRouteResponse,
+  EvTripPlanRequest,
+  EvTripPlanResponse,
   PointToPointRouteRequest,
   PointToPointRouteResponse,
   VehicleProfileResponse,
@@ -36,6 +38,15 @@ export async function findRouteToBestStation(
 ): Promise<BestStationRouteResponse> {
   const response = await httpClient.post<BestStationRouteResponse>(
     `${API_PREFIX.ROUTING}/routes/to-best-station`,
+    payload,
+  );
+
+  return response.data;
+}
+
+export async function planEvTrip(payload: EvTripPlanRequest): Promise<EvTripPlanResponse> {
+  const response = await httpClient.post<EvTripPlanResponse>(
+    `${API_PREFIX.ROUTING}/routes/plan-trip`,
     payload,
   );
 

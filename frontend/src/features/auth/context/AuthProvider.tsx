@@ -15,9 +15,14 @@ import {
 import {
   AUTH_FAVORITES_QUERY_KEY,
   AUTH_ME_QUERY_KEY,
+  AUTH_VEHICLES_QUERY_KEY,
   AuthContext,
 } from '@/features/auth/context/authContext';
-import type { AuthModalTab, OpenAuthModalOptions } from '@/features/auth/context/authContext';
+import type {
+  AuthModalTab,
+  OpenAuthModalOptions,
+  ProfileModalTab,
+} from '@/features/auth/context/authContext';
 import type {
   AuthResponse,
   ChangePasswordRequest,
@@ -53,6 +58,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [authModalTab, setAuthModalTab] = useState<AuthModalTab>('login');
   const [authPromptMessage, setAuthPromptMessage] = useState<string | null>(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [profileModalTab, setProfileModalTab] = useState<ProfileModalTab>('info');
 
   const accessTokenRef = useRef<string | null>(initialSession.accessToken);
   const refreshTokenRef = useRef<string | null>(initialSession.refreshToken);
@@ -66,6 +72,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     clearStoredAuthSession();
     queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
     queryClient.removeQueries({ queryKey: AUTH_FAVORITES_QUERY_KEY });
+    queryClient.removeQueries({ queryKey: AUTH_VEHICLES_QUERY_KEY });
   }, [queryClient]);
 
   const applyAuthResponse = useCallback(
@@ -154,7 +161,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setAuthPromptMessage(null);
   }, []);
 
-  const openProfileModal = useCallback(() => {
+  const openProfileModal = useCallback((tab: ProfileModalTab = 'info') => {
+    setProfileModalTab(tab);
     setIsProfileModalOpen(true);
   }, []);
 
@@ -263,11 +271,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
       authModalTab,
       authPromptMessage,
       isProfileModalOpen,
+      profileModalTab,
       openAuthModal,
       closeAuthModal,
       setAuthModalTab,
       openProfileModal,
       closeProfileModal,
+      setProfileModalTab,
       login,
       register,
       logout,
@@ -284,6 +294,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       authModalTab,
       authPromptMessage,
       isProfileModalOpen,
+      profileModalTab,
       openAuthModal,
       closeAuthModal,
       openProfileModal,

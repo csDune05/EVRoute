@@ -1,6 +1,7 @@
 export { MapStateContext, nextRouteFitVersion, useMapState } from '@/shared/map/mapContext';
 export type {
   ActiveRouteOverlay,
+  ChargingStopRouteMarker,
   FlyToPointOptions,
   MapLocationPoint,
   MapPickTarget,
@@ -8,6 +9,7 @@ export type {
   RankedRouteMarker,
   RoutingModeTab,
   SecondaryRouteLine,
+  TripRouteLegOverlay,
 } from '@/shared/map/mapContext';
 export { MapProvider } from '@/shared/map/MapProvider';
 export type { MapProviderProps } from '@/shared/map/MapProvider';

@@ -5,8 +5,10 @@ export { LocationFieldInput } from '@/features/routing/components/LocationFieldI
 export { PointToPointTab } from '@/features/routing/components/PointToPointTab';
 export { RoutingWorkspace } from '@/features/routing/components/RoutingWorkspace';
 export { ScoreBreakdownPanel } from '@/features/routing/components/ScoreBreakdownPanel';
+export { TripPlannerTab } from '@/features/routing/components/TripPlannerTab';
 export { WeightSlidersPanel } from '@/features/routing/components/WeightSlidersPanel';
 export { useBestStationRoute } from '@/features/routing/hooks/useBestStationRoute';
+export { usePlanEvTrip } from '@/features/routing/hooks/usePlanEvTrip';
 export { usePointToPointRoute } from '@/features/routing/hooks/usePointToPointRoute';
 export { useVehicleProfiles } from '@/features/routing/hooks/useVehicleProfiles';
 export {
@@ -15,10 +17,19 @@ export {
   formatCriterionRawValue,
   normalizeRankingWeights,
 } from '@/features/routing/utils/routingHelpers';
+export {
+  estimateRemainingRangeKm,
+  mapPresetToTripPatch,
+  mapUserVehicleToTripPatch,
+  validateTripEnergyDraft,
+} from '@/features/routing/utils/tripPlannerHelpers';
 export type {
   BestStationRouteRequest,
   BestStationRouteResponse,
   CriterionScore,
+  EvTripPlanRequest,
+  EvTripPlanResponse,
+  PlannedChargingStop,
   PointToPointRouteRequest,
   PointToPointRouteResponse,
   RankedStationRoute,
@@ -29,5 +40,7 @@ export type {
   StationCandidateFilter,
   StationCandidateSnapshot,
   StationRankingPreference,
+  TripLeg,
+  VehicleEnergyProfile,
   VehicleProfileResponse,
 } from '@/features/routing/types/routing.types';

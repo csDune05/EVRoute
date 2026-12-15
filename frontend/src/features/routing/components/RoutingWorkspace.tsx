@@ -1,8 +1,16 @@
-import { ArrowLeft, ChevronDown, ChevronUp, Navigation, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  BatteryCharging,
+  ChevronDown,
+  ChevronUp,
+  Navigation,
+  Sparkles,
+} from 'lucide-react';
 import { useState } from 'react';
 
 import { BestStationTab } from '@/features/routing/components/BestStationTab';
 import { PointToPointTab } from '@/features/routing/components/PointToPointTab';
+import { TripPlannerTab } from '@/features/routing/components/TripPlannerTab';
 import { Tabs } from '@/shared/components/ui';
 import type { TabItem } from '@/shared/components/ui';
 import { cn } from '@/shared/lib/cn';
@@ -19,6 +27,11 @@ const ROUTING_TABS: TabItem<RoutingModeTab>[] = [
     value: 'best-station',
     label: 'Trạm tối ưu',
     icon: <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />,
+  },
+  {
+    value: 'trip-planner',
+    label: 'Kế hoạch hành trình',
+    icon: <BatteryCharging className="h-3.5 w-3.5" aria-hidden="true" />,
   },
 ];
 
@@ -69,7 +82,13 @@ export function RoutingWorkspace() {
           </button>
         </div>
 
-        <Tabs items={ROUTING_TABS} value={routingTab} onChange={setRoutingTab} fullWidth />
+        <Tabs
+          items={ROUTING_TABS}
+          value={routingTab}
+          onChange={setRoutingTab}
+          fullWidth
+          className="overflow-x-auto [scrollbar-width:none]"
+        />
       </div>
 
       <div
@@ -78,7 +97,9 @@ export function RoutingWorkspace() {
           isMobileCollapsed && 'hidden lg:block',
         )}
       >
-        {routingTab === 'point-to-point' ? <PointToPointTab /> : <BestStationTab />}
+        {routingTab === 'point-to-point' && <PointToPointTab />}
+        {routingTab === 'best-station' && <BestStationTab />}
+        {routingTab === 'trip-planner' && <TripPlannerTab />}
       </div>
     </aside>
   );
