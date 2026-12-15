@@ -28,9 +28,9 @@ import {
   STATION_STATUS_LABELS,
 } from '@/shared/constants/labels';
 import { buildStationDetailPath } from '@/shared/constants/routes';
-import { useToast } from '@/shared/hooks/toastContext';
 import { cn } from '@/shared/lib/cn';
 import { formatPowerKw, formatPrice } from '@/shared/lib/formatters';
+import { useMapState } from '@/shared/map';
 
 export interface StationPreviewSheetProps {
   stationId: string;
@@ -58,7 +58,7 @@ export function StationPreviewSheet({
   onClose,
 }: StationPreviewSheetProps) {
   const navigate = useNavigate();
-  const { pushToast } = useToast();
+  const { startDirectionsToStation } = useMapState();
   const { isFavorite, isToggling, toggleFavorite } = useFavoriteStations();
 
   const detailQuery = useStationDetail(stationId, true);
@@ -96,11 +96,18 @@ export function StationPreviewSheet({
   const saved = isFavorite(stationId);
   const toggling = isToggling(stationId);
 
+  const stationLocation = detail?.location ?? initialPin?.location ?? null;
+
   const handleQuickRoute = () => {
-    pushToast({
-      title: 'Sẵn sàng dẫn đường',
-      description: `Tính năng chỉ đường nhanh từ vị trí của bạn tới "${stationName}" sẽ được kích hoạt ở bước tiếp theo.`,
-      tone: 'info',
+    if (!stationLocation) {
+      return;
+    }
+
+    startDirectionsToStation({
+      latitude: stationLocation.latitude,
+      longitude: stationLocation.longitude,
+      label: stationName,
+      stationId,
     });
   };
 

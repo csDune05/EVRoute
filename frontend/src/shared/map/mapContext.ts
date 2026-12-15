@@ -1,7 +1,39 @@
 import type { Map as LeafletMap } from 'leaflet';
 import { createContext, useContext } from 'react';
 
-import type { GeoPoint } from '@/shared/types/common.types';
+import type { GeoJsonLineString, GeoPoint } from '@/shared/types/common.types';
+
+export type RoutingModeTab = 'point-to-point' | 'best-station';
+
+export type MapPickTarget = 'ORIGIN' | 'DESTINATION' | null;
+
+export interface MapLocationPoint extends GeoPoint {
+  label: string;
+  stationId?: string;
+}
+
+export interface SecondaryRouteLine {
+  id: string;
+  rank: number;
+  geometry: GeoJsonLineString;
+}
+
+export interface RankedRouteMarker {
+  id: string;
+  rank: number;
+  name: string;
+  location: GeoPoint;
+  isSelected: boolean;
+}
+
+export interface ActiveRouteOverlay {
+  origin: MapLocationPoint | null;
+  destination: MapLocationPoint | null;
+  primaryLine: GeoJsonLineString | null;
+  secondaryLines: SecondaryRouteLine[];
+  rankedMarkers: RankedRouteMarker[];
+  fitVersion: number;
+}
 
 export interface FlyToPointOptions {
   zoom?: number;
@@ -26,7 +58,30 @@ export interface MapStateContextValue {
   setIsNearbySheetOpen: (open: boolean) => void;
   isRoutingMode: boolean;
   setIsRoutingMode: (active: boolean) => void;
+  routingTab: RoutingModeTab;
+  setRoutingTab: (tab: RoutingModeTab) => void;
+  routingOrigin: MapLocationPoint | null;
+  setRoutingOrigin: (point: MapLocationPoint | null) => void;
+  routingDestination: MapLocationPoint | null;
+  setRoutingDestination: (point: MapLocationPoint | null) => void;
+  mapPickTarget: MapPickTarget;
+  setMapPickTarget: (target: MapPickTarget) => void;
+  routeOverlay: ActiveRouteOverlay | null;
+  setRouteOverlay: (overlay: ActiveRouteOverlay | null) => void;
+  selectedRankedStationId: string | null;
+  setSelectedRankedStationId: (stationId: string | null) => void;
+  startDirectionsToStation: (destination: MapLocationPoint) => void;
+  openRoutingWorkspace: (tab?: RoutingModeTab) => void;
+  exitRoutingMode: () => void;
   flyToPoint: (point: GeoPoint, zoomOrOptions?: number | FlyToPointOptions) => void;
+}
+
+let routeFitSequence = 0;
+
+export function nextRouteFitVersion(): number {
+  routeFitSequence += 1;
+
+  return routeFitSequence;
 }
 
 export const MapStateContext = createContext<MapStateContextValue | null>(null);

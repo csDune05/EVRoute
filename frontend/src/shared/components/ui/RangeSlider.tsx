@@ -30,12 +30,10 @@ export function RangeSlider({
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-xs font-medium text-ink-secondary">
+        <label htmlFor={id} className="ev-label text-ink-secondary">
           {label}
         </label>
-        <span className="text-xs font-mono font-semibold tabular-nums text-ink-primary">
-          {valueLabel ?? value}
-        </span>
+        <span className="ev-metric">{valueLabel ?? value}</span>
       </div>
 
       <input

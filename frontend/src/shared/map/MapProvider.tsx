@@ -11,7 +11,13 @@ import { useToast } from '@/shared/hooks/toastContext';
 import { useGeolocation } from '@/shared/hooks/useGeolocation';
 import { geoPointToLatLng, latLngToGeoPoint } from '@/shared/lib/geo';
 import { MapStateContext } from '@/shared/map/mapContext';
-import type { FlyToPointOptions } from '@/shared/map/mapContext';
+import type {
+  ActiveRouteOverlay,
+  FlyToPointOptions,
+  MapLocationPoint,
+  MapPickTarget,
+  RoutingModeTab,
+} from '@/shared/map/mapContext';
 import type { GeoPoint } from '@/shared/types/common.types';
 
 export interface MapProviderProps {
@@ -27,6 +33,12 @@ export function MapProvider({ children }: MapProviderProps) {
   const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
   const [isNearbySheetOpen, setIsNearbySheetOpen] = useState(false);
   const [isRoutingMode, setIsRoutingMode] = useState(false);
+  const [routingTab, setRoutingTab] = useState<RoutingModeTab>('point-to-point');
+  const [routingOrigin, setRoutingOrigin] = useState<MapLocationPoint | null>(null);
+  const [routingDestination, setRoutingDestination] = useState<MapLocationPoint | null>(null);
+  const [mapPickTarget, setMapPickTarget] = useState<MapPickTarget>(null);
+  const [routeOverlay, setRouteOverlay] = useState<ActiveRouteOverlay | null>(null);
+  const [selectedRankedStationId, setSelectedRankedStationId] = useState<string | null>(null);
 
   const mapRef = useRef<LeafletMap | null>(null);
   const userLocationRef = useRef<GeoPoint | null>(null);
@@ -101,7 +113,6 @@ export function MapProvider({ children }: MapProviderProps) {
     const knownLocation = userLocationRef.current;
 
     if (knownLocation) {
-      // Recenter immediately without blocking the user on a fresh GPS round-trip.
       flyToPoint(knownLocation, HANOI_GPS_FOCUS_ZOOM);
 
       if (typeof navigator !== 'undefined' && navigator.geolocation) {
@@ -138,6 +149,49 @@ export function MapProvider({ children }: MapProviderProps) {
     return null;
   }, [flyToPoint, pushToast, requestPosition, setUserLocation]);
 
+  const startDirectionsToStation = useCallback(
+    (destination: MapLocationPoint) => {
+      const currentGps = userLocationRef.current;
+      const defaultOrigin: MapLocationPoint = currentGps
+        ? { ...currentGps, label: 'Vị trí hiện tại của bạn' }
+        : { ...HANOI_CENTER, label: 'Trung tâm Hà Nội' };
+
+      setSelectedStationId(null);
+      setIsNearbySheetOpen(false);
+      setMapPickTarget(null);
+      setSelectedRankedStationId(null);
+      setRoutingOrigin((prev) => prev ?? defaultOrigin);
+      setRoutingDestination(destination);
+      setRoutingTab('point-to-point');
+      setIsRoutingMode(true);
+    },
+    [],
+  );
+
+  const openRoutingWorkspace = useCallback(
+    (tab: RoutingModeTab = 'point-to-point') => {
+      const currentGps = userLocationRef.current;
+      const fallbackOrigin: MapLocationPoint = currentGps
+        ? { ...currentGps, label: 'Vị trí hiện tại của bạn' }
+        : { ...getViewportCenter(), label: 'Tâm bản đồ hiện tại' };
+
+      setSelectedStationId(null);
+      setIsNearbySheetOpen(false);
+      setMapPickTarget(null);
+      setRoutingOrigin((prev) => prev ?? fallbackOrigin);
+      setRoutingTab(tab);
+      setIsRoutingMode(true);
+    },
+    [getViewportCenter],
+  );
+
+  const exitRoutingMode = useCallback(() => {
+    setIsRoutingMode(false);
+    setMapPickTarget(null);
+    setRouteOverlay(null);
+    setSelectedRankedStationId(null);
+  }, []);
+
   const value = useMemo(
     () => ({
       mapInstance,
@@ -153,6 +207,21 @@ export function MapProvider({ children }: MapProviderProps) {
       setIsNearbySheetOpen,
       isRoutingMode,
       setIsRoutingMode,
+      routingTab,
+      setRoutingTab,
+      routingOrigin,
+      setRoutingOrigin,
+      routingDestination,
+      setRoutingDestination,
+      mapPickTarget,
+      setMapPickTarget,
+      routeOverlay,
+      setRouteOverlay,
+      selectedRankedStationId,
+      setSelectedRankedStationId,
+      startDirectionsToStation,
+      openRoutingWorkspace,
+      exitRoutingMode,
       flyToPoint,
     }),
     [
@@ -166,6 +235,15 @@ export function MapProvider({ children }: MapProviderProps) {
       selectedStationId,
       isNearbySheetOpen,
       isRoutingMode,
+      routingTab,
+      routingOrigin,
+      routingDestination,
+      mapPickTarget,
+      routeOverlay,
+      selectedRankedStationId,
+      startDirectionsToStation,
+      openRoutingWorkspace,
+      exitRoutingMode,
       flyToPoint,
     ],
   );

@@ -9,12 +9,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/features/auth';
 import { USER_ROLE_LABELS } from '@/shared/constants/labels';
 import { ROUTE_PATHS } from '@/shared/constants/routes';
 import { cn } from '@/shared/lib/cn';
+import { useMapState } from '@/shared/map';
 
 export interface DesktopNavBarProps {
   variant?: 'floating' | 'header';
@@ -22,8 +23,26 @@ export interface DesktopNavBarProps {
 
 export function DesktopNavBar({ variant = 'header' }: DesktopNavBarProps) {
   const { user, isAuthenticated, isAdmin, openAuthModal, openProfileModal, logout } = useAuth();
+  const { isRoutingMode, openRoutingWorkspace, exitRoutingMode } = useMapState();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  const isExploreRoute = location.pathname === ROUTE_PATHS.EXPLORE;
+
+  const handleOpenMap = () => {
+    exitRoutingMode();
+    if (!isExploreRoute) {
+      navigate(ROUTE_PATHS.EXPLORE);
+    }
+  };
+
+  const handleOpenRouting = () => {
+    openRoutingWorkspace('point-to-point');
+    if (!isExploreRoute) {
+      navigate(ROUTE_PATHS.EXPLORE);
+    }
+  };
 
   const handleLogout = async () => {
     setIsMenuOpen(false);
@@ -32,36 +51,33 @@ export function DesktopNavBar({ variant = 'header' }: DesktopNavBarProps) {
 
   const navLinks = (
     <nav aria-label="Điều hướng chính" className="flex items-center gap-1">
-      <NavLink
-        to={ROUTE_PATHS.EXPLORE}
-        end
-        className={({ isActive }) =>
-          cn(
-            'inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold transition-colors',
-            isActive
-              ? 'bg-brand-soft text-brand'
-              : 'text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary',
-          )
-        }
+      <button
+        type="button"
+        onClick={handleOpenMap}
+        className={cn(
+          'inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
+          isExploreRoute && !isRoutingMode
+            ? 'bg-brand-soft text-brand'
+            : 'text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary',
+        )}
       >
         <Zap className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Bản đồ</span>
-      </NavLink>
+      </button>
 
-      <NavLink
-        to={ROUTE_PATHS.ROUTING}
-        className={({ isActive }) =>
-          cn(
-            'inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold transition-colors',
-            isActive
-              ? 'bg-brand-soft text-brand'
-              : 'text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary',
-          )
-        }
+      <button
+        type="button"
+        onClick={handleOpenRouting}
+        className={cn(
+          'inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
+          isExploreRoute && isRoutingMode
+            ? 'bg-brand-soft text-brand'
+            : 'text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary',
+        )}
       >
         <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Chỉ đường</span>
-      </NavLink>
+      </button>
 
       <NavLink
         to={ROUTE_PATHS.STATISTICS}

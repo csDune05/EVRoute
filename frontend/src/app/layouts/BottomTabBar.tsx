@@ -19,7 +19,13 @@ import { useMapState } from '@/shared/map';
 
 export function BottomTabBar() {
   const { user, isAuthenticated, isAdmin, openAuthModal, openProfileModal, logout } = useAuth();
-  const { isRoutingMode, isNearbySheetOpen, setIsNearbySheetOpen } = useMapState();
+  const {
+    isRoutingMode,
+    isNearbySheetOpen,
+    setIsNearbySheetOpen,
+    openRoutingWorkspace,
+    exitRoutingMode,
+  } = useMapState();
   const navigate = useNavigate();
   const location = useLocation();
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
@@ -34,6 +40,7 @@ export function BottomTabBar() {
   const handleOpenMap = () => {
     setIsAccountMenuOpen(false);
     setIsNearbySheetOpen(false);
+    exitRoutingMode();
     if (!isExploreRoute) {
       navigate(ROUTE_PATHS.EXPLORE);
     }
@@ -41,19 +48,18 @@ export function BottomTabBar() {
 
   const handleOpenRouting = () => {
     setIsAccountMenuOpen(false);
-    navigate(ROUTE_PATHS.ROUTING);
+    openRoutingWorkspace('point-to-point');
+    if (!isExploreRoute) {
+      navigate(ROUTE_PATHS.EXPLORE);
+    }
   };
 
   const handleOpenBestStations = () => {
     setIsAccountMenuOpen(false);
+    openRoutingWorkspace('best-station');
     if (!isExploreRoute) {
       navigate(ROUTE_PATHS.EXPLORE);
-      setIsNearbySheetOpen(true);
-
-      return;
     }
-
-    setIsNearbySheetOpen(!isNearbySheetOpen);
   };
 
   const handleAccountClick = () => {

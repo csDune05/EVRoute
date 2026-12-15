@@ -7,6 +7,7 @@ export interface MapControlsProps {
   stationCount: number | null;
   isLocatingUser: boolean;
   isNearbySheetOpen: boolean;
+  isRoutingMode?: boolean;
   onLocateMe: () => void;
   onToggleNearbySheet: () => void;
 }
@@ -15,6 +16,7 @@ export function MapControls({
   stationCount,
   isLocatingUser,
   isNearbySheetOpen,
+  isRoutingMode = false,
   onLocateMe,
   onToggleNearbySheet,
 }: MapControlsProps) {
@@ -23,7 +25,8 @@ export function MapControls({
   return (
     <div
       className={cn(
-        'absolute right-3 lg:right-4 bottom-20 lg:bottom-6 z-20 flex flex-col items-end gap-2.5 pointer-events-none',
+        'absolute right-3 lg:right-4 z-20 flex flex-col items-end gap-2.5 pointer-events-none',
+        isRoutingMode ? 'bottom-6' : 'bottom-20 lg:bottom-6',
         'pb-[env(safe-area-inset-bottom)] lg:pb-0',
       )}
     >
@@ -76,32 +79,36 @@ export function MapControls({
       )}
 
       <div className="pointer-events-auto flex flex-col items-end gap-2">
-        <button
-          type="button"
-          onClick={onToggleNearbySheet}
-          aria-label={isNearbySheetOpen ? 'Đóng danh sách trạm quanh đây' : 'Mở danh sách trạm quanh đây'}
-          aria-pressed={isNearbySheetOpen}
-          className={cn(
-            'inline-flex min-h-11 items-center gap-2 rounded-2xl border px-3.5 text-xs font-semibold shadow-lg transition-colors cursor-pointer',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30',
-            isNearbySheetOpen
-              ? 'border-brand bg-brand text-white'
-              : 'border-border/80 bg-surface text-ink-primary hover:bg-surface-subtle',
-          )}
-        >
-          <List className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-          <span className="hidden sm:inline">Danh sách trạm</span>
-          {stationCount !== null && (
-            <span
-              className={cn(
-                'rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
-                isNearbySheetOpen ? 'bg-white/20 text-white' : 'bg-brand-soft text-brand',
-              )}
-            >
-              {stationCount.toLocaleString('vi-VN')}
-            </span>
-          )}
-        </button>
+        {!isRoutingMode && (
+          <button
+            type="button"
+            onClick={onToggleNearbySheet}
+            aria-label={
+              isNearbySheetOpen ? 'Đóng danh sách trạm quanh đây' : 'Mở danh sách trạm quanh đây'
+            }
+            aria-pressed={isNearbySheetOpen}
+            className={cn(
+              'inline-flex min-h-11 items-center gap-2 rounded-2xl border px-3.5 text-xs font-semibold shadow-lg transition-colors cursor-pointer',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30',
+              isNearbySheetOpen
+                ? 'border-brand bg-brand text-white'
+                : 'border-border/80 bg-surface text-ink-primary hover:bg-surface-subtle',
+            )}
+          >
+            <List className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Danh sách trạm</span>
+            {stationCount !== null && (
+              <span
+                className={cn(
+                  'rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
+                  isNearbySheetOpen ? 'bg-white/20 text-white' : 'bg-brand-soft text-brand',
+                )}
+              >
+                {stationCount.toLocaleString('vi-VN')}
+              </span>
+            )}
+          </button>
+        )}
 
         <button
           type="button"

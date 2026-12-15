@@ -47,7 +47,15 @@ export function StationDetailPage() {
   const { stationId } = useParams<{ stationId: string }>();
   const navigate = useNavigate();
   const { pushToast } = useToast();
-  const { setSelectedStationId, setIsNearbySheetOpen, flyToPoint } = useMapState();
+  const {
+    isRoutingMode,
+    routingTab,
+    setSelectedStationId,
+    setIsNearbySheetOpen,
+    exitRoutingMode,
+    flyToPoint,
+    startDirectionsToStation,
+  } = useMapState();
   const { isFavorite, isToggling, toggleFavorite } = useFavoriteStations();
 
   const detailQuery = useStationDetail(stationId, Boolean(stationId));
@@ -74,6 +82,7 @@ export function StationDetailPage() {
       return;
     }
 
+    exitRoutingMode();
     setIsNearbySheetOpen(false);
     setSelectedStationId(detail.id);
     navigate(ROUTE_PATHS.EXPLORE);
@@ -89,15 +98,17 @@ export function StationDetailPage() {
   };
 
   const handleQuickRoute = () => {
-    if (!detail) {
+    if (!detail || !detail.location) {
       return;
     }
 
-    pushToast({
-      title: 'Sẵn sàng dẫn đường',
-      description: `Tính năng chỉ đường tới "${detail.name}" sẽ được kích hoạt ở bước tiếp theo.`,
-      tone: 'info',
+    startDirectionsToStation({
+      latitude: detail.location.latitude,
+      longitude: detail.location.longitude,
+      label: detail.name,
+      stationId: detail.id,
     });
+    navigate(ROUTE_PATHS.EXPLORE);
   };
 
   const handleRefreshAvailability = async () => {
@@ -139,7 +150,9 @@ export function StationDetailPage() {
             onClick={() => navigate(ROUTE_PATHS.EXPLORE)}
             leftIcon={<ArrowLeft className="h-4 w-4" />}
           >
-            Quay lại bản đồ
+            {isRoutingMode && routingTab === 'best-station'
+              ? 'Quay lại danh sách tối ưu'
+              : 'Quay lại bản đồ'}
           </Button>
         }
       />

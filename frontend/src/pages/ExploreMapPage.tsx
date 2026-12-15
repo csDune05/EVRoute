@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth, useFavoriteStations } from '@/features/auth';
+import { RoutingWorkspace } from '@/features/routing';
 import {
   EMPTY_STATION_FILTERS,
   EvMapCanvas,
@@ -15,7 +16,7 @@ import { MAP_BOUNDS_DEBOUNCE_MS } from '@/shared/constants/hanoiMap';
 import { useMapState } from '@/shared/map';
 
 export function ExploreMapPage() {
-  const { isNearbySheetOpen, setIsNearbySheetOpen } = useMapState();
+  const { isNearbySheetOpen, setIsNearbySheetOpen, isRoutingMode } = useMapState();
   const { isAuthenticated } = useAuth();
   const { favoriteIds } = useFavoriteStations();
 
@@ -101,36 +102,42 @@ export function ExploreMapPage() {
         onViewportBboxNeeded={handleViewportBboxNeeded}
       />
 
-      <MapSearchAndFilters
-        filters={effectiveFilters}
-        onFiltersChange={setFilters}
-        onResetFilters={handleResetFilters}
-        onOpenFilterModal={() => setIsFilterModalOpen(true)}
-        pinsCount={pinsQuery.data ? visiblePins.length : null}
-        pinsTotalElements={totalElements}
-        isPinsTruncated={
-          effectiveFilters.favoritesOnly ? false : (pinsQuery.data?.truncated ?? false)
-        }
-        isPinsFetching={pinsQuery.isFetching}
-        pinsError={pinsQuery.isError ? pinsQuery.error : null}
-        onRetryPins={() => {
-          void pinsQuery.refetch();
-        }}
-      />
+      {isRoutingMode ? (
+        <RoutingWorkspace />
+      ) : (
+        <>
+          <MapSearchAndFilters
+            filters={effectiveFilters}
+            onFiltersChange={setFilters}
+            onResetFilters={handleResetFilters}
+            onOpenFilterModal={() => setIsFilterModalOpen(true)}
+            pinsCount={pinsQuery.data ? visiblePins.length : null}
+            pinsTotalElements={totalElements}
+            isPinsTruncated={
+              effectiveFilters.favoritesOnly ? false : (pinsQuery.data?.truncated ?? false)
+            }
+            isPinsFetching={pinsQuery.isFetching}
+            pinsError={pinsQuery.isError ? pinsQuery.error : null}
+            onRetryPins={() => {
+              void pinsQuery.refetch();
+            }}
+          />
 
-      <NearbyStationsSheet
-        isOpen={isNearbySheetOpen}
-        filters={effectiveFilters}
-        onResetFilters={handleResetFilters}
-        onClose={() => setIsNearbySheetOpen(false)}
-      />
+          <NearbyStationsSheet
+            isOpen={isNearbySheetOpen}
+            filters={effectiveFilters}
+            onResetFilters={handleResetFilters}
+            onClose={() => setIsNearbySheetOpen(false)}
+          />
 
-      <StationFilterModal
-        isOpen={isFilterModalOpen}
-        filters={effectiveFilters}
-        onApply={setFilters}
-        onClose={() => setIsFilterModalOpen(false)}
-      />
+          <StationFilterModal
+            isOpen={isFilterModalOpen}
+            filters={effectiveFilters}
+            onApply={setFilters}
+            onClose={() => setIsFilterModalOpen(false)}
+          />
+        </>
+      )}
     </div>
   );
 }

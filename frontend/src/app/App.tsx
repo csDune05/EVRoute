@@ -1,4 +1,5 @@
 import { AuthProvider } from '@/features/auth';
+import { RoutingSessionProvider } from '@/features/routing';
 import { QueryProvider } from '@/app/providers/QueryProvider';
 import { ToastProvider } from '@/app/providers/ToastProvider';
 import { AppRouter } from '@/app/router/AppRouter';
@@ -10,7 +11,9 @@ export function App() {
       <ToastProvider>
         <AuthProvider>
           <MapProvider>
-            <AppRouter />
+            <RoutingSessionProvider>
+              <AppRouter />
+            </RoutingSessionProvider>
           </MapProvider>
         </AuthProvider>
       </ToastProvider>

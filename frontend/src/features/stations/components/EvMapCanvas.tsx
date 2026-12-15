@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import { Crosshair, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 
@@ -13,6 +14,7 @@ import {
   latLngBoundsToBox,
 } from '@/features/stations/utils/mapViewportBounds';
 import type { GeoBoundingBox } from '@/features/stations/utils/mapViewportBounds';
+import { RouteMapLayer } from '@/shared/components/map/RouteMapLayer';
 import {
   HANOI_CENTER,
   HANOI_DEFAULT_ZOOM,
@@ -24,6 +26,7 @@ import {
   MAP_TILE_MAX_NATIVE_ZOOM,
   MAP_TILE_URL,
 } from '@/shared/constants/hanoiMap';
+import { cn } from '@/shared/lib/cn';
 import { geoPointToLatLng, latLngToGeoPoint } from '@/shared/lib/geo';
 import { useMapState } from '@/shared/map';
 
@@ -41,7 +44,16 @@ interface MapControllerProps {
 
 function MapController({ isPinsTruncated, onViewportBboxNeeded }: MapControllerProps) {
   const map = useMap();
-  const { setMapInstance, setUserLocation, setSelectedStationId } = useMapState();
+  const {
+    setMapInstance,
+    setUserLocation,
+    setSelectedStationId,
+    mapPickTarget,
+    setMapPickTarget,
+    setRoutingOrigin,
+    setRoutingDestination,
+  } = useMapState();
+
   const hasAttemptedInitialGpsRef = useRef(false);
   const coveredBoxRef = useRef<GeoBoundingBox | null>(null);
   const isTruncatedRef = useRef(isPinsTruncated);
@@ -55,8 +67,12 @@ function MapController({ isPinsTruncated, onViewportBboxNeeded }: MapControllerP
       const currentBox = latLngBoundsToBox(map.getBounds());
       const coveredBox = coveredBoxRef.current;
 
-      // Skip redundant fetches when panning inside the already-fetched buffered Hanoi box.
-      if (!forceImmediate && coveredBox && !isTruncatedRef.current && isBoxContainedIn(currentBox, coveredBox)) {
+      if (
+        !forceImmediate &&
+        coveredBox &&
+        !isTruncatedRef.current &&
+        isBoxContainedIn(currentBox, coveredBox)
+      ) {
         return;
       }
 
@@ -114,7 +130,25 @@ function MapController({ isPinsTruncated, onViewportBboxNeeded }: MapControllerP
     zoomend: () => {
       syncViewportBounds(false);
     },
-    click: () => {
+    click: (event) => {
+      if (mapPickTarget) {
+        const picked = latLngToGeoPoint(event.latlng.lat, event.latlng.lng);
+        const location = {
+          ...picked,
+          label: `Điểm đã chọn (${picked.latitude.toFixed(4)}, ${picked.longitude.toFixed(4)})`,
+        };
+
+        if (mapPickTarget === 'ORIGIN') {
+          setRoutingOrigin(location);
+        } else {
+          setRoutingDestination(location);
+        }
+
+        setMapPickTarget(null);
+
+        return;
+      }
+
       setSelectedStationId(null);
     },
   });
@@ -143,6 +177,11 @@ export function EvMapCanvas({
     setSelectedStationId,
     isNearbySheetOpen,
     setIsNearbySheetOpen,
+    isRoutingMode,
+    mapPickTarget,
+    setMapPickTarget,
+    setRoutingOrigin,
+    setRoutingDestination,
     flyToPoint,
     mapInstance,
   } = useMapState();
@@ -154,22 +193,59 @@ export function EvMapCanvas({
 
   const handleSelectPin = useCallback(
     (pin: StationMapPin) => {
+      if (mapPickTarget) {
+        const picked = {
+          latitude: pin.location.latitude,
+          longitude: pin.location.longitude,
+          label: pin.name,
+          stationId: pin.id,
+        };
+        if (mapPickTarget === 'ORIGIN') {
+          setRoutingOrigin(picked);
+        } else {
+          setRoutingDestination(picked);
+        }
+        setMapPickTarget(null);
+
+        return;
+      }
+
+      if (isRoutingMode) {
+        return;
+      }
+
       setSelectedStationId(pin.id);
       const currentZoom = mapInstance?.getZoom() ?? HANOI_DEFAULT_ZOOM;
-      const targetZoom = Math.min(HANOI_MAX_ZOOM, Math.max(currentZoom, HANOI_STATION_FOCUS_ZOOM - 1));
+      const targetZoom = Math.min(
+        HANOI_MAX_ZOOM,
+        Math.max(currentZoom, HANOI_STATION_FOCUS_ZOOM - 1),
+      );
       const containerWidth = mapInstance?.getSize().x ?? 0;
       const isMobileViewport = containerWidth > 0 && containerWidth < 1024;
-      // Shift center downward on mobile so the selected pin always rests cleanly above the bottom card.
       flyToPoint(pin.location, {
         zoom: targetZoom,
         offsetY: isMobileViewport ? 95 : 0,
       });
     },
-    [flyToPoint, mapInstance, setSelectedStationId],
+    [
+      flyToPoint,
+      isRoutingMode,
+      mapInstance,
+      mapPickTarget,
+      setMapPickTarget,
+      setRoutingDestination,
+      setRoutingOrigin,
+      setSelectedStationId,
+    ],
   );
 
   return (
-    <div className="relative isolate h-full w-full overflow-hidden">
+    <div
+      className={cn(
+        'relative isolate h-full w-full overflow-hidden',
+        mapPickTarget && 'cursor-crosshair',
+      )}
+    >
       <MapContainer
         center={geoPointToLatLng(HANOI_CENTER)}
         zoom={HANOI_DEFAULT_ZOOM}
@@ -179,7 +255,7 @@ export function EvMapCanvas({
         zoomControl={false}
         wheelPxPerZoomLevel={110}
         inertiaDeceleration={2600}
-        className="h-full w-full z-0"
+        className={cn('h-full w-full z-0', mapPickTarget && '!cursor-crosshair')}
       >
         <TileLayer
           url={MAP_TILE_URL}
@@ -209,20 +285,48 @@ export function EvMapCanvas({
 
         <StationPinsLayer
           pins={pins}
-          selectedStationId={selectedStationId}
+          selectedStationId={isRoutingMode ? null : selectedStationId}
           onSelectPin={handleSelectPin}
         />
+
+        <RouteMapLayer />
       </MapContainer>
+
+      {mapPickTarget && (
+        <div className="pointer-events-none fixed top-4 inset-x-3 z-40 flex justify-center">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-ink-primary/15 bg-ink-primary px-4 py-2.5 text-surface shadow-xl">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface/15 text-brand-soft">
+              <Crosshair className="h-4.5 w-4.5" aria-hidden="true" />
+            </span>
+            <p className="text-xs sm:text-sm font-medium">
+              Chạm bản đồ hoặc một trạm sạc để chọn{' '}
+              <strong className="font-semibold text-brand-soft">
+                {mapPickTarget === 'ORIGIN' ? 'điểm xuất phát' : 'điểm đích đến'}
+              </strong>
+            </p>
+            <button
+              type="button"
+              onClick={() => setMapPickTarget(null)}
+              aria-label="Hủy chọn điểm trên bản đồ"
+              className="inline-flex h-8 items-center gap-1 rounded-xl bg-surface/15 px-2.5 text-xs font-semibold text-surface hover:bg-surface/25 cursor-pointer shrink-0"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Hủy</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       <MapControls
         stationCount={totalElements}
         isLocatingUser={isLocatingUser}
         isNearbySheetOpen={isNearbySheetOpen}
+        isRoutingMode={isRoutingMode}
         onLocateMe={() => void requestAndFocusUserLocation()}
         onToggleNearbySheet={() => setIsNearbySheetOpen(!isNearbySheetOpen)}
       />
 
-      {selectedStationId && !isNearbySheetOpen && (
+      {!isRoutingMode && selectedStationId && !isNearbySheetOpen && (
         <StationPreviewSheet
           stationId={selectedStationId}
           initialPin={selectedPin}
