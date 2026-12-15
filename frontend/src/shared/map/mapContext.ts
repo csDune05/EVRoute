@@ -10,10 +10,7 @@ export interface MapStateContextValue {
   setUserLocation: (point: GeoPoint | null) => void;
   isLocatingUser: boolean;
   requestAndFocusUserLocation: () => Promise<GeoPoint | null>;
-  viewportBbox: string | null;
-  setViewportBbox: (bbox: string | null) => void;
-  viewportCenter: GeoPoint;
-  setViewportCenter: (center: GeoPoint) => void;
+  getViewportCenter: () => GeoPoint;
   selectedStationId: string | null;
   setSelectedStationId: (stationId: string | null) => void;
   isNearbySheetOpen: boolean;

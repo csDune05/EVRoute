@@ -83,9 +83,9 @@ export function useGeolocation(): UseGeolocationResult {
           resolve(null);
         },
         {
-          enableHighAccuracy: true,
-          timeout: 10_000,
-          maximumAge: 30_000,
+          enableHighAccuracy: false,
+          timeout: 5_000,
+          maximumAge: 120_000,
         },
       );
     });

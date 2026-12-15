@@ -9,7 +9,7 @@ import {
 } from '@/shared/constants/hanoiMap';
 import { useToast } from '@/shared/hooks/toastContext';
 import { useGeolocation } from '@/shared/hooks/useGeolocation';
-import { geoPointToLatLng } from '@/shared/lib/geo';
+import { geoPointToLatLng, latLngToGeoPoint } from '@/shared/lib/geo';
 import { MapStateContext } from '@/shared/map/mapContext';
 import type { GeoPoint } from '@/shared/types/common.types';
 
@@ -22,18 +22,33 @@ export function MapProvider({ children }: MapProviderProps) {
   const { requestPosition, isLocating } = useGeolocation();
 
   const [mapInstance, setMapInstanceState] = useState<LeafletMap | null>(null);
-  const [userLocation, setUserLocation] = useState<GeoPoint | null>(null);
-  const [viewportBbox, setViewportBbox] = useState<string | null>(null);
-  const [viewportCenter, setViewportCenter] = useState<GeoPoint>(HANOI_CENTER);
+  const [userLocation, setUserLocationState] = useState<GeoPoint | null>(null);
   const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
   const [isNearbySheetOpen, setIsNearbySheetOpen] = useState(false);
   const [isRoutingMode, setIsRoutingMode] = useState(false);
 
   const mapRef = useRef<LeafletMap | null>(null);
+  const userLocationRef = useRef<GeoPoint | null>(null);
 
   const setMapInstance = useCallback((map: LeafletMap | null) => {
     mapRef.current = map;
     setMapInstanceState(map);
+  }, []);
+
+  const setUserLocation = useCallback((point: GeoPoint | null) => {
+    userLocationRef.current = point;
+    setUserLocationState(point);
+  }, []);
+
+  const getViewportCenter = useCallback((): GeoPoint => {
+    const map = mapRef.current;
+    if (!map) {
+      return HANOI_CENTER;
+    }
+
+    const center = map.getCenter();
+
+    return latLngToGeoPoint(center.lat, center.lng);
   }, []);
 
   const flyToPoint = useCallback((point: GeoPoint, zoom = HANOI_STATION_FOCUS_ZOOM) => {
@@ -42,13 +57,49 @@ export function MapProvider({ children }: MapProviderProps) {
       return;
     }
 
-    map.flyTo(geoPointToLatLng(point), zoom, {
+    const targetLatLng = geoPointToLatLng(point);
+    const currentZoom = map.getZoom();
+
+    if (currentZoom === zoom) {
+      map.panTo(targetLatLng, {
+        animate: true,
+        duration: 0.75,
+        easeLinearity: 0.25,
+      });
+
+      return;
+    }
+
+    map.flyTo(targetLatLng, zoom, {
       animate: true,
-      duration: 1.1,
+      duration: 0.9,
+      easeLinearity: 0.25,
     });
   }, []);
 
   const requestAndFocusUserLocation = useCallback(async (): Promise<GeoPoint | null> => {
+    const knownLocation = userLocationRef.current;
+
+    if (knownLocation) {
+      // Recenter immediately without blocking the user on a fresh GPS round-trip.
+      flyToPoint(knownLocation, HANOI_GPS_FOCUS_ZOOM);
+
+      if (typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const refreshed = latLngToGeoPoint(pos.coords.latitude, pos.coords.longitude);
+            setUserLocation(refreshed);
+          },
+          () => {
+            // Silent background refresh failure keeps last known position.
+          },
+          { enableHighAccuracy: false, timeout: 4_000, maximumAge: 60_000 },
+        );
+      }
+
+      return knownLocation;
+    }
+
     const point = await requestPosition();
     if (point) {
       setUserLocation(point);
@@ -59,12 +110,13 @@ export function MapProvider({ children }: MapProviderProps) {
 
     pushToast({
       title: 'Không thể xác định vị trí GPS',
-      description: 'Bạn có thể cấp quyền định vị trên trình duyệt hoặc tự kéo bản đồ tới khu vực cần tìm.',
+      description:
+        'Bạn có thể cấp quyền định vị trên trình duyệt hoặc tự kéo bản đồ tới khu vực cần tìm.',
       tone: 'warn',
     });
 
     return null;
-  }, [flyToPoint, pushToast, requestPosition]);
+  }, [flyToPoint, pushToast, requestPosition, setUserLocation]);
 
   const value = useMemo(
     () => ({
@@ -74,10 +126,7 @@ export function MapProvider({ children }: MapProviderProps) {
       setUserLocation,
       isLocatingUser: isLocating,
       requestAndFocusUserLocation,
-      viewportBbox,
-      setViewportBbox,
-      viewportCenter,
-      setViewportCenter,
+      getViewportCenter,
       selectedStationId,
       setSelectedStationId,
       isNearbySheetOpen,
@@ -90,10 +139,10 @@ export function MapProvider({ children }: MapProviderProps) {
       mapInstance,
       setMapInstance,
       userLocation,
+      setUserLocation,
       isLocating,
       requestAndFocusUserLocation,
-      viewportBbox,
-      viewportCenter,
+      getViewportCenter,
       selectedStationId,
       isNearbySheetOpen,
       isRoutingMode,

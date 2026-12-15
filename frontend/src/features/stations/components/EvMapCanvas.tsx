@@ -1,17 +1,18 @@
 import L from 'leaflet';
-import { MapPin, X } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 
 import { MapControls } from '@/features/stations/components/MapControls';
+import { SelectedStationCallout } from '@/features/stations/components/SelectedStationCallout';
 import { StationPinsLayer } from '@/features/stations/components/StationPinsLayer';
 import type { StationMapPin } from '@/features/stations/types/station.types';
 import {
-  OpeningStatusBadge,
-  PowerBadge,
-  ServiceTypeChips,
-  StationStatusBadge,
-} from '@/shared/components/domain';
+  expandAndClampViewportBox,
+  formatBoxToBboxParam,
+  isBoxContainedIn,
+  latLngBoundsToBox,
+} from '@/features/stations/utils/mapViewportBounds';
+import type { GeoBoundingBox } from '@/features/stations/utils/mapViewportBounds';
 import {
   HANOI_CENTER,
   HANOI_DEFAULT_ZOOM,
@@ -20,48 +21,60 @@ import {
   HANOI_MIN_ZOOM,
   HANOI_STATION_FOCUS_ZOOM,
   MAP_TILE_ATTRIBUTION,
+  MAP_TILE_MAX_NATIVE_ZOOM,
   MAP_TILE_URL,
 } from '@/shared/constants/hanoiMap';
-import { cn } from '@/shared/lib/cn';
-import {
-  formatCoords,
-  geoPointToLatLng,
-  latLngToGeoPoint,
-  leafletBoundsToBboxParam,
-} from '@/shared/lib/geo';
+import { geoPointToLatLng, latLngToGeoPoint } from '@/shared/lib/geo';
 import { useMapState } from '@/shared/map';
 
 const USER_LOCATION_ICON = L.divIcon({
   className: 'ev-user-location-marker',
-  html: '<div class="ev-gps-dot-wrapper"><span class="ev-gps-pulse-ring"></span><span class="ev-gps-dot-core"></span></div>',
-  iconSize: [20, 20],
-  iconAnchor: [10, 10],
+  html: '<div class="ev-gps-dot-wrapper"><span class="ev-gps-pulse-ring"></span><span class="ev-gps-dot-core"><span class="ev-gps-dot-center"></span></span></div>',
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
 });
 
 interface MapControllerProps {
-  onBoundsChange: (bbox: string) => void;
+  isPinsTruncated: boolean;
+  onViewportBboxNeeded: (bbox: string, immediate?: boolean) => void;
 }
 
-function MapController({ onBoundsChange }: MapControllerProps) {
+function MapController({ isPinsTruncated, onViewportBboxNeeded }: MapControllerProps) {
   const map = useMap();
-  const {
-    setMapInstance,
-    setUserLocation,
-    setViewportCenter,
-    setSelectedStationId,
-  } = useMapState();
+  const { setMapInstance, setUserLocation, setSelectedStationId } = useMapState();
   const hasAttemptedInitialGpsRef = useRef(false);
+  const coveredBoxRef = useRef<GeoBoundingBox | null>(null);
+  const isTruncatedRef = useRef(isPinsTruncated);
+
+  useEffect(() => {
+    isTruncatedRef.current = isPinsTruncated;
+  }, [isPinsTruncated]);
+
+  const syncViewportBounds = useCallback(
+    (forceImmediate = false) => {
+      const currentBox = latLngBoundsToBox(map.getBounds());
+      const coveredBox = coveredBoxRef.current;
+
+      // Skip redundant fetches when panning inside the already-fetched buffered Hanoi box.
+      if (!forceImmediate && coveredBox && !isTruncatedRef.current && isBoxContainedIn(currentBox, coveredBox)) {
+        return;
+      }
+
+      const nextBufferedBox = expandAndClampViewportBox(currentBox);
+      coveredBoxRef.current = nextBufferedBox;
+      onViewportBboxNeeded(formatBoxToBboxParam(nextBufferedBox), forceImmediate);
+    },
+    [map, onViewportBboxNeeded],
+  );
 
   useEffect(() => {
     setMapInstance(map);
-    onBoundsChange(leafletBoundsToBboxParam(map.getBounds()));
-    const center = map.getCenter();
-    setViewportCenter(latLngToGeoPoint(center.lat, center.lng));
+    syncViewportBounds(true);
 
     return () => {
       setMapInstance(null);
     };
-  }, [map, onBoundsChange, setMapInstance, setViewportCenter]);
+  }, [map, setMapInstance, syncViewportBounds]);
 
   useEffect(() => {
     if (hasAttemptedInitialGpsRef.current) {
@@ -79,30 +92,27 @@ function MapController({ onBoundsChange }: MapControllerProps) {
         setUserLocation(point);
         map.flyTo(geoPointToLatLng(point), HANOI_GPS_FOCUS_ZOOM, {
           animate: true,
-          duration: 1.2,
+          duration: 0.9,
+          easeLinearity: 0.25,
         });
       },
       () => {
         // Keep default Hanoi center silently if permission is denied or unavailable.
       },
       {
-        enableHighAccuracy: true,
-        timeout: 6_000,
-        maximumAge: 60_000,
+        enableHighAccuracy: false,
+        timeout: 4_500,
+        maximumAge: 120_000,
       },
     );
   }, [map, setUserLocation]);
 
   useMapEvents({
     moveend: () => {
-      onBoundsChange(leafletBoundsToBboxParam(map.getBounds()));
-      const center = map.getCenter();
-      setViewportCenter(latLngToGeoPoint(center.lat, center.lng));
+      syncViewportBounds(false);
     },
     zoomend: () => {
-      onBoundsChange(leafletBoundsToBboxParam(map.getBounds()));
-      const center = map.getCenter();
-      setViewportCenter(latLngToGeoPoint(center.lat, center.lng));
+      syncViewportBounds(false);
     },
     click: () => {
       setSelectedStationId(null);
@@ -115,10 +125,16 @@ function MapController({ onBoundsChange }: MapControllerProps) {
 export interface EvMapCanvasProps {
   pins: StationMapPin[];
   totalElements: number | null;
-  onBoundsChange: (bbox: string) => void;
+  isPinsTruncated: boolean;
+  onViewportBboxNeeded: (bbox: string, immediate?: boolean) => void;
 }
 
-export function EvMapCanvas({ pins, totalElements, onBoundsChange }: EvMapCanvasProps) {
+export function EvMapCanvas({
+  pins,
+  totalElements,
+  isPinsTruncated,
+  onViewportBboxNeeded,
+}: EvMapCanvasProps) {
   const {
     userLocation,
     isLocatingUser,
@@ -136,12 +152,15 @@ export function EvMapCanvas({ pins, totalElements, onBoundsChange }: EvMapCanvas
     [pins, selectedStationId],
   );
 
-  const handleSelectPin = (pin: StationMapPin) => {
-    setSelectedStationId(pin.id);
-    const currentZoom = mapInstance?.getZoom() ?? HANOI_DEFAULT_ZOOM;
-    const targetZoom = Math.max(currentZoom, HANOI_STATION_FOCUS_ZOOM - 1);
-    flyToPoint(pin.location, targetZoom);
-  };
+  const handleSelectPin = useCallback(
+    (pin: StationMapPin) => {
+      setSelectedStationId(pin.id);
+      const currentZoom = mapInstance?.getZoom() ?? HANOI_DEFAULT_ZOOM;
+      const targetZoom = Math.min(HANOI_MAX_ZOOM, Math.max(currentZoom, HANOI_STATION_FOCUS_ZOOM - 1));
+      flyToPoint(pin.location, targetZoom);
+    },
+    [flyToPoint, mapInstance, setSelectedStationId],
+  );
 
   return (
     <div className="relative isolate h-full w-full overflow-hidden">
@@ -152,14 +171,30 @@ export function EvMapCanvas({ pins, totalElements, onBoundsChange }: EvMapCanvas
         maxZoom={HANOI_MAX_ZOOM}
         preferCanvas
         zoomControl={false}
+        wheelPxPerZoomLevel={110}
+        inertiaDeceleration={2600}
         className="h-full w-full z-0"
       >
-        <TileLayer url={MAP_TILE_URL} attribution={MAP_TILE_ATTRIBUTION} />
+        <TileLayer
+          url={MAP_TILE_URL}
+          attribution={MAP_TILE_ATTRIBUTION}
+          maxNativeZoom={MAP_TILE_MAX_NATIVE_ZOOM}
+          maxZoom={HANOI_MAX_ZOOM}
+          keepBuffer={4}
+          updateWhenZooming={false}
+        />
 
-        <MapController onBoundsChange={onBoundsChange} />
+        <MapController
+          isPinsTruncated={isPinsTruncated}
+          onViewportBboxNeeded={onViewportBboxNeeded}
+        />
 
         {userLocation && (
-          <Marker position={geoPointToLatLng(userLocation)} icon={USER_LOCATION_ICON}>
+          <Marker
+            position={geoPointToLatLng(userLocation)}
+            icon={USER_LOCATION_ICON}
+            zIndexOffset={1000}
+          >
             <Popup>
               <span className="text-xs font-semibold text-ink-primary">Vị trí của bạn</span>
             </Popup>
@@ -182,47 +217,7 @@ export function EvMapCanvas({ pins, totalElements, onBoundsChange }: EvMapCanvas
       />
 
       {selectedPin && !isNearbySheetOpen && (
-        <div
-          className={cn(
-            'absolute left-3 right-16 bottom-20 lg:left-4 lg:right-auto lg:bottom-6 lg:w-96 z-20',
-            'pb-[env(safe-area-inset-bottom)] lg:pb-0',
-          )}
-        >
-          <div className="rounded-2xl border border-border/80 bg-surface/95 p-3.5 shadow-xl backdrop-blur-md space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand mt-0.5">
-                  <MapPin className="h-4.5 w-4.5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-ink-primary leading-snug line-clamp-2">
-                    {selectedPin.name}
-                  </h3>
-                  <p className="mt-0.5 text-[11px] font-mono tabular-nums text-ink-muted">
-                    {formatCoords(selectedPin.location)}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSelectedStationId(null)}
-                aria-label="Đóng thẻ trạm đang chọn"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-surface-subtle hover:text-ink-primary cursor-pointer"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <ServiceTypeChips serviceTypes={selectedPin.serviceTypes} />
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <StationStatusBadge status={selectedPin.status} />
-              <OpeningStatusBadge status={selectedPin.openingStatus} />
-              <PowerBadge powerKw={selectedPin.maximumPowerKw} />
-            </div>
-          </div>
-        </div>
+        <SelectedStationCallout pin={selectedPin} onClose={() => setSelectedStationId(null)} />
       )}
     </div>
   );

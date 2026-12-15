@@ -25,6 +25,9 @@
   --color-route-hover: #0369a1;
   --color-route-soft: #f0f9ff;
 
+  --color-user-location: #2563eb;
+  --color-user-location-soft: #eff6ff;
+
   /* ─── Semantic Status Tokens (Matches Backend Enums) ─── */
   --color-status-ok: #059669;
   --color-status-ok-bg: #ecfdf5;
@@ -97,8 +100,8 @@
 
 .ev-gps-dot-wrapper {
   position: relative;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -108,18 +111,51 @@
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background-color: var(--color-route);
+  background-color: var(--color-user-location);
   animation: ev-gps-pulse 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
 }
 
 .ev-gps-dot-core {
   position: relative;
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 20px;
   border-radius: 9999px;
-  background-color: var(--color-route);
-  border: 2.5px solid var(--color-surface);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-route) 55%, transparent);
+  background-color: var(--color-surface);
+  border: 2.5px solid var(--color-user-location);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--color-user-location) 45%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ev-gps-dot-center {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: var(--color-user-location);
+}
+
+/* Selected station teardrop map pin */
+@keyframes ev-pin-enter {
+  0% {
+    transform: translateY(4px) scale(0.84);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.ev-selected-station-pin {
+  background: transparent;
+  border: none;
+}
+
+.ev-selected-pin-inner {
+  transform-origin: 50% 92%;
+  animation: ev-pin-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.2));
 }
 
 /* Keep Leaflet controls clean and tucked below app overlays */

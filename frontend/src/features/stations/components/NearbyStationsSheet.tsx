@@ -45,9 +45,33 @@ export function NearbyStationsSheet({
   onResetFilters,
   onClose,
 }: NearbyStationsSheetProps) {
+  if (!isOpen) {
+    return null;
+  }
+
+  return (
+    <NearbyStationsSheetBody
+      filters={filters}
+      onResetFilters={onResetFilters}
+      onClose={onClose}
+    />
+  );
+}
+
+interface NearbyStationsSheetBodyProps {
+  filters: StationFilterState;
+  onResetFilters: () => void;
+  onClose: () => void;
+}
+
+function NearbyStationsSheetBody({
+  filters,
+  onResetFilters,
+  onClose,
+}: NearbyStationsSheetBodyProps) {
   const {
     userLocation,
-    viewportCenter,
+    getViewportCenter,
     selectedStationId,
     setSelectedStationId,
     flyToPoint,
@@ -55,6 +79,8 @@ export function NearbyStationsSheet({
 
   const [stage, setStage] = useState<BottomSheetStage>('half');
   const [radiusMeters, setRadiusMeters] = useState<number>(DEFAULT_NEARBY_RADIUS_METERS);
+  const [fallbackOrigin] = useState(() => getViewportCenter());
+
   const filterKey = JSON.stringify(filters);
   const [pageState, setPageState] = useState<{ key: string; value: number }>({
     key: filterKey,
@@ -64,7 +90,7 @@ export function NearbyStationsSheet({
   const page = pageState.key === filterKey ? pageState.value : 0;
   const setPage = (nextPage: number) => setPageState({ key: filterKey, value: nextPage });
 
-  const originPoint = userLocation ?? viewportCenter;
+  const originPoint = userLocation ?? fallbackOrigin;
 
   const nearbyQuery = useNearbyStations(
     {
@@ -75,12 +101,8 @@ export function NearbyStationsSheet({
       page,
       size: 15,
     },
-    isOpen,
+    true,
   );
-
-  if (!isOpen) {
-    return null;
-  }
 
   const handleChangeRadius = (nextRadius: number) => {
     setRadiusMeters(nextRadius);

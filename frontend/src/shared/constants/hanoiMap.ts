@@ -8,13 +8,23 @@ export const HANOI_CENTER: GeoPoint = {
 export const HANOI_DEFAULT_ZOOM = 13;
 export const HANOI_GPS_FOCUS_ZOOM = 15;
 export const HANOI_STATION_FOCUS_ZOOM = 16;
-export const HANOI_MIN_ZOOM = 10;
-export const HANOI_MAX_ZOOM = 19;
+export const HANOI_MIN_ZOOM = 6;
+export const HANOI_MAX_ZOOM = 18;
+export const MAP_TILE_MAX_NATIVE_ZOOM = 18;
+
+/**
+ * Greater Hanoi geographic boundary [[southLat, westLon], [northLat, eastLon]].
+ * Keeps map panning focused on Hanoi and prevents empty off-region browsing.
+ */
+export const HANOI_MAX_BOUNDS: [[number, number], [number, number]] = [
+  [20.45, 105.15],
+  [21.5, 106.2],
+];
 
 export const DEFAULT_NEARBY_RADIUS_METERS = 5_000;
 export const MAP_PIN_FETCH_LIMIT = 2_000;
-export const MAP_BOUNDS_DEBOUNCE_MS = 350;
-export const SEARCH_DEBOUNCE_MS = 300;
+export const MAP_BOUNDS_DEBOUNCE_MS = 200;
+export const SEARCH_DEBOUNCE_MS = 250;
 
 export const HANOI_LANDMARKS: ReadonlyArray<{ label: string; point: GeoPoint }> = [
   { label: 'Hồ Hoàn Kiếm', point: { latitude: 21.028511, longitude: 105.854165 } },

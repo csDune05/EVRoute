@@ -66,7 +66,9 @@ export function MapControls({
               <span>Ngừng hoạt động</span>
             </li>
             <li className="flex items-center gap-2.5 border-t border-border pt-2">
-              <span className="h-3 w-3 shrink-0 rounded-full bg-route ring-2 ring-route-soft shadow-xs" />
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-user-location bg-surface shadow-xs">
+                <span className="h-1.5 w-1.5 rounded-full bg-user-location" />
+              </span>
               <span>Vị trí GPS của bạn</span>
             </li>
           </ul>
@@ -123,8 +125,8 @@ export function MapControls({
           disabled={isLocatingUser}
           aria-label="Đưa bản đồ về vị trí của tôi"
           className={cn(
-            'inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-border/80 bg-surface text-route shadow-lg transition-colors cursor-pointer',
-            'hover:bg-route-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route/30',
+            'inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-border/80 bg-surface text-user-location shadow-lg transition-colors cursor-pointer',
+            'hover:bg-user-location-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-user-location/30',
             'disabled:opacity-70',
           )}
         >
