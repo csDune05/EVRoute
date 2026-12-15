@@ -31,10 +31,11 @@ This document defines the concrete runtime architecture of **EVRoute** — an el
 | Component | Responsibility | Tech Stack | Port | Exposure |
 |-----------|----------------|------------|------|----------|
 | **Frontend Client** *(planned)* | Web / mobile EV map UI, station discovery, multi-criteria routing, trip planning | React / Vite (or Mobile) | `3000` / `5173` | Client-side |
-| **API Gateway (`gateway`)** | Single public HTTP entry point, path-prefix routing, centralized CORS, JWT verification & RBAC enforcement (`Guest`/`USER`/`ADMIN`), `X-Trace-Id` propagation, `/internal/**` isolation, Swagger UI proxy | Java 21, Spring Boot 4.2, Spring Cloud Gateway Server WebMVC, JJWT | `8080` | Public (`host:8080`) |
-| **Charging Infrastructure Service** | Authoritative station catalog, connectors, swap cabinets, pricing, availability, statistics, admin CRUD, transactional outbox relay, internal snapshot sync | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, PostGIS, Spring Kafka | `5001` | Internal (`evroute-net` only) |
+| **API Gateway (`gateway`)** | Single public HTTP entry point, path-prefix routing, centralized CORS, JWT verification & RBAC enforcement (`Guest`/`USER`/`ADMIN`), `X-Trace-Id` propagation, `/internal/**` isolation, read-only `/media/**` proxy to MinIO, Swagger UI proxy | Java 21, Spring Boot 4.2, Spring Cloud Gateway Server WebMVC, JJWT | `8080` | Public (`host:8080`) |
+| **Charging Infrastructure Service** | Authoritative station catalog, connectors, swap cabinets, pricing, availability, statistics, admin CRUD & station image upload/delete (MinIO), transactional outbox relay, internal snapshot sync | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, PostGIS, Spring Kafka, MinIO SDK | `5001` | Internal (`evroute-net` only) |
 | **Routing Service** | Road-graph routing (`CAR`, `MOTORCYCLE`), `pgr_bdDijkstra`, `1-to-Many pgr_dijkstraCost`, dynamic weighted multi-criteria station ranking, EV battery trip planning, Kafka read-model consumer | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, PostGIS, pgRouting 4.0, Spring Kafka | `5002` | Internal (`evroute-net` only) |
 | **IAM Service** | User & Admin authentication (JWT Access + rotated SHA-256 Refresh Tokens), profile & password management, personal EV vehicles, favorite stations, admin user governance | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, BCrypt, JJWT | `5003` | Internal (`evroute-net` only) |
+| **MinIO Object Storage** | S3-compatible object storage for station images (bucket `evroute-stations`, persistent volume `evroute-minio-data`) | `pgsty/minio` | `9000` (internal S3) / `9001` (host Console) | S3 internal (`evroute-net`), Console `localhost:9001` |
 | **Apache Kafka (KRaft)** | Asynchronous event backbone carrying station profile (compacted) and availability (3-day retention) streams | Apache Kafka `3.9.0` (KRaft, no ZooKeeper) | `29092` (internal) / `9092` (host dev) | Internal + dev localhost |
 | **Kafka UI** *(optional `tools` profile)* | Inspect topics, partitions, consumer-group lag, and message payloads during development | `provectuslabs/kafka-ui` | `8090` | Local dev (`--profile tools`) |
 | **Charging DB (`evroute_charging_infrastructure`)** | Stores stations, services, connectors, swap capabilities, prices, opening hours, administrative areas, and `public.outbox_events` | PostgreSQL 18 + PostGIS 3.6 | `5432` | Private DB |
@@ -76,6 +77,7 @@ This document defines the concrete runtime architecture of **EVRoute** — an el
 | `/routing/swagger-ui/**`, `/v3/api-docs/**` | `routing-service:5002` | `/swagger-ui/**`, `/v3/api-docs/**` | Rewritten with `X-Forwarded-Prefix` |
 | `/iam/api/**` | `iam-service:5003` | `/api/**` | `StripPrefix=1`, JWT RBAC (`/users/me/**` → auth, `/admin/**` → `ADMIN`) |
 | `/iam/swagger-ui/**`, `/v3/api-docs/**` | `iam-service:5003` | `/swagger-ui/**`, `/v3/api-docs/**` | Rewritten with `X-Forwarded-Prefix` |
+| `/media/**` *(GET, HEAD only)* | `minio:9000` | `/evroute-stations/**` | Public read-only station media proxy (`StripPrefix=1`, `PrefixPath=/evroute-stations`, strips `Authorization` & `Origin`) |
 | `/internal/**` *(any prefix)* | *Blocked* | *403 Forbidden* | Never exposed externally |
 
 ---
@@ -196,6 +198,9 @@ sequenceDiagram
 4. Access APIs and interactive Swagger documentation exclusively via the API Gateway (`http://localhost:8080`):
    - Charging Swagger UI: `http://localhost:8080/charging-infrastructure/swagger-ui/index.html`
    - Routing Swagger UI: `http://localhost:8080/routing/swagger-ui/index.html`
+   - IAM Swagger UI: `http://localhost:8080/iam/swagger-ui/index.html`
+   - Station Media Proxy (read-only): `http://localhost:8080/media/stations/{stationId}/{file}`
+   - MinIO Web Console (local admin): `http://localhost:9001`
    - Gateway Health: `http://localhost:8080/health`
 
 **Operational Notes:**

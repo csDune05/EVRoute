@@ -20,6 +20,7 @@
         <java.version>21</java.version>
         <archunit.version>1.4.1</archunit.version>
         <springdoc.version>3.1.1</springdoc.version>
+        <minio.version>8.5.17</minio.version>
         <test.excludedGroups>integration</test.excludedGroups>
     </properties>
 
@@ -39,6 +40,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-kafka</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.minio</groupId>
+            <artifactId>minio</artifactId>
+            <version>${minio.version}</version>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>

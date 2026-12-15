@@ -4,6 +4,7 @@ import com.evroute.charging.common.error.DomainException;
 import com.evroute.charging.domain.enums.DataSourceType;
 import com.evroute.charging.domain.enums.StationStatus;
 import com.evroute.charging.domain.error.ChargingErrorCode;
+import com.evroute.charging.domain.model.projection.StationImageSnapshot;
 import com.evroute.charging.domain.model.valueobject.ChargingAvailabilityPatch;
 import com.evroute.charging.domain.model.valueobject.ChargingCapabilityWriteSpec;
 import com.evroute.charging.domain.model.valueobject.DailyOpeningHours;
@@ -38,6 +39,7 @@ import com.evroute.charging.infrastructure.persistence.repository.SwapCapability
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -171,6 +173,27 @@ public class StationWritePersistenceAdapter implements StationWritePort {
         applyChargingAvailabilityPatches(serviceIds, patch.charging(), effectiveObservedAt, now);
         applySwapAvailabilityPatches(serviceIds, patch.batterySwap(), effectiveObservedAt, now);
 
+        entityManager.flush();
+
+        return true;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<StationImageSnapshot> findStationImageSnapshot(UUID stationId) {
+        return stationJpaRepository.findById(stationId)
+                .map(entity -> new StationImageSnapshot(entity.getId(), entity.getImageUrl()));
+    }
+
+    @Override
+    @Transactional
+    public boolean updateStationImageUrl(UUID stationId, String imageUrl, Instant now) {
+        Optional<StationJpaEntity> existingOpt = stationJpaRepository.findById(stationId);
+        if (existingOpt.isEmpty()) {
+            return false;
+        }
+
+        existingOpt.get().updateImageUrl(imageUrl, now);
         entityManager.flush();
 
         return true;

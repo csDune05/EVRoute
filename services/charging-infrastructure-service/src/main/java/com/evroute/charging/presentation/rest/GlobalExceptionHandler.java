@@ -22,6 +22,8 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Arrays;
@@ -108,6 +110,37 @@ public class GlobalExceptionHandler {
                 field + ": " + message,
                 request,
                 List.of(new ValidationErrorResponse(field, message))
+        );
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ProblemDetailsResponse> handleMissingPart(
+            MissingServletRequestPartException ex,
+            HttpServletRequest request
+    ) {
+        String field = ex.getRequestPartName();
+        String message = "tệp tải lên bắt buộc bị thiếu";
+
+        return buildResponse(
+                CommonErrorCode.INVALID_REQUEST,
+                field + ": " + message,
+                request,
+                List.of(new ValidationErrorResponse(field, message))
+        );
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ProblemDetailsResponse> handleMaxUploadSize(
+            MaxUploadSizeExceededException ex,
+            HttpServletRequest request
+    ) {
+        String message = "dung lượng tệp tải lên vượt quá giới hạn tối đa 5 MB";
+
+        return buildResponse(
+                CommonErrorCode.INVALID_REQUEST,
+                "file: " + message,
+                request,
+                List.of(new ValidationErrorResponse("file", message))
         );
     }
 

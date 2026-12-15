@@ -25,7 +25,8 @@ public record ChargingProperties(
         @Min(100) int maxCellSizeMeters,
         @Valid CorsProperties cors,
         @Valid KafkaProperties kafka,
-        @Valid OutboxProperties outbox
+        @Valid OutboxProperties outbox,
+        @Valid MinioProperties minio
 ) {
 
     private static final String DEFAULT_PROFILE_TOPIC = "evroute.charging.station-profile.v1";
@@ -33,6 +34,7 @@ public record ChargingProperties(
     private static final int DEFAULT_TOPIC_PARTITIONS = 6;
     private static final short DEFAULT_TOPIC_REPLICAS = 1;
     private static final long DEFAULT_AVAILABILITY_RETENTION_MS = 259_200_000L;
+    private static final long DEFAULT_MAX_IMAGE_SIZE_BYTES = 5_242_880L;
 
     public ChargingProperties {
         cors = cors == null ? new CorsProperties(List.of()) : cors;
@@ -50,6 +52,18 @@ public record ChargingProperties(
         outbox = outbox == null
                 ? new OutboxProperties(true, 1000L, 100, 10, 2000L, 5000L)
                 : outbox;
+
+        minio = minio == null
+                ? new MinioProperties(
+                        false,
+                        "http://localhost:9000",
+                        "http://localhost:8080/media",
+                        "evrouteadmin",
+                        "evrouteadmin123",
+                        "evroute-stations",
+                        DEFAULT_MAX_IMAGE_SIZE_BYTES
+                )
+                : minio;
     }
 
     public record CorsProperties(List<String> allowedOrigins) {
@@ -76,5 +90,25 @@ public record ChargingProperties(
             @Min(100L) long initialBackoffMs,
             @Min(500L) long sendTimeoutMs
     ) {
+    }
+
+    public record MinioProperties(
+            boolean enabled,
+            @NotBlank String endpoint,
+            @NotBlank String publicBaseUrl,
+            @NotBlank String accessKey,
+            @NotBlank String secretKey,
+            @NotBlank String bucket,
+            @Min(1024L) long maxImageSizeBytes
+    ) {
+
+        public String normalizedPublicBaseUrl() {
+            String trimmed = publicBaseUrl.trim();
+            while (trimmed.endsWith("/")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 1);
+            }
+
+            return trimmed;
+        }
     }
 }

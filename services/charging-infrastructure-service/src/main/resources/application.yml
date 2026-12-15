@@ -5,6 +5,10 @@ server:
 spring:
   application:
     name: charging-infrastructure-service
+  servlet:
+    multipart:
+      max-file-size: ${STATION_IMAGE_MAX_FILE_SIZE:5MB}
+      max-request-size: ${STATION_IMAGE_MAX_REQUEST_SIZE:6MB}
   config:
     import:
       - optional:file:.env[.properties]
@@ -70,6 +74,14 @@ evroute:
       max-retries: ${OUTBOX_MAX_RETRIES:10}
       initial-backoff-ms: ${OUTBOX_INITIAL_BACKOFF_MS:2000}
       send-timeout-ms: ${OUTBOX_SEND_TIMEOUT_MS:5000}
+    minio:
+      enabled: ${MINIO_ENABLED:true}
+      endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+      public-base-url: ${MINIO_PUBLIC_BASE_URL:http://localhost:8080/media}
+      access-key: ${MINIO_ACCESS_KEY:evrouteadmin}
+      secret-key: ${MINIO_SECRET_KEY:evrouteadmin123}
+      bucket: ${MINIO_BUCKET:evroute-stations}
+      max-image-size-bytes: ${MINIO_MAX_IMAGE_SIZE_BYTES:5242880}
 
 logging:
   pattern:

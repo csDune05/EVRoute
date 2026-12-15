@@ -46,10 +46,12 @@ class GatewaySmokeAndRoutingTest {
 
     private static HttpServer stubChargingServer;
     private static HttpServer stubIamServer;
+    private static HttpServer stubMinioServer;
     private static int unreachablePort;
     private static final AtomicReference<String> LAST_UPSTREAM_PATH = new AtomicReference<>();
     private static final AtomicReference<String> LAST_UPSTREAM_TRACE_ID = new AtomicReference<>();
     private static final AtomicReference<String> LAST_UPSTREAM_ORIGIN = new AtomicReference<>();
+    private static final AtomicReference<String> LAST_UPSTREAM_AUTH = new AtomicReference<>();
     private static final AtomicReference<String> LAST_FORWARDED_PREFIX = new AtomicReference<>();
     private static final AtomicReference<String> LAST_UPSTREAM_USER_ID = new AtomicReference<>();
     private static final AtomicReference<String> LAST_UPSTREAM_USER_ROLE = new AtomicReference<>();
@@ -123,6 +125,22 @@ class GatewaySmokeAndRoutingTest {
         });
         stubIamServer.start();
 
+        stubMinioServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        stubMinioServer.createContext("/evroute-stations", exchange -> {
+            LAST_UPSTREAM_PATH.set(exchange.getRequestURI().getPath());
+            LAST_UPSTREAM_ORIGIN.set(exchange.getRequestHeaders().getFirst(HttpHeaders.ORIGIN));
+            LAST_UPSTREAM_AUTH.set(exchange.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION));
+
+            byte[] payload = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
+            exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, MediaType.IMAGE_JPEG_VALUE);
+            exchange.sendResponseHeaders(200, payload.length);
+
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(payload);
+            }
+        });
+        stubMinioServer.start();
+
         try (ServerSocket socket = new ServerSocket(0)) {
             unreachablePort = socket.getLocalPort();
         }
@@ -136,6 +154,9 @@ class GatewaySmokeAndRoutingTest {
         if (stubIamServer != null) {
             stubIamServer.stop(0);
         }
+        if (stubMinioServer != null) {
+            stubMinioServer.stop(0);
+        }
     }
 
     @DynamicPropertySource
@@ -146,6 +167,9 @@ class GatewaySmokeAndRoutingTest {
                 () -> "http://127.0.0.1:" + unreachablePort);
         registry.add("IAM_SERVICE_URL",
                 () -> "http://127.0.0.1:" + stubIamServer.getAddress().getPort());
+        registry.add("MINIO_URL",
+                () -> "http://127.0.0.1:" + stubMinioServer.getAddress().getPort());
+        registry.add("MINIO_BUCKET", () -> "evroute-stations");
         registry.add("JWT_SECRET", () -> TEST_JWT_SECRET);
     }
 
@@ -273,6 +297,23 @@ class GatewaySmokeAndRoutingTest {
 
         assertThat(LAST_UPSTREAM_PATH.get()).isEqualTo("/v3/api-docs");
         assertThat(LAST_FORWARDED_PREFIX.get()).isEqualTo("/charging-infrastructure");
+    }
+
+    @Test
+    void mediaRoute_shouldProxyReadOnlyToMinioBucketAndStripAuthHeader() throws Exception {
+        LAST_UPSTREAM_PATH.set(null);
+        LAST_UPSTREAM_ORIGIN.set("dirty");
+        LAST_UPSTREAM_AUTH.set("dirty");
+
+        mockMvc.perform(get("/media/stations/123/photo.jpg")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer some-client-jwt"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.IMAGE_JPEG));
+
+        assertThat(LAST_UPSTREAM_PATH.get()).isEqualTo("/evroute-stations/stations/123/photo.jpg");
+        assertThat(LAST_UPSTREAM_ORIGIN.get()).isNull();
+        assertThat(LAST_UPSTREAM_AUTH.get()).isNull();
     }
 
     @Test

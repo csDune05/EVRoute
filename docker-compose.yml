@@ -62,6 +62,30 @@ services:
     networks:
       - evroute-net
 
+  # ─── MinIO Object Storage (Station Media Bucket — Internal :9000, Console :9001) ───
+  minio:
+    image: pgsty/minio:latest
+    container_name: evroute-minio
+    command: server /data --console-address ":9001"
+    expose:
+      - "9000"
+    ports:
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-evrouteadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-evrouteadmin123}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - evroute-net
+
   # ─── API Gateway (Single External Entry Point) ───
   gateway:
     build:
@@ -75,6 +99,8 @@ services:
       CHARGING_SERVICE_URL: http://charging-infrastructure-service:5001
       ROUTING_SERVICE_URL: http://routing-service:5002
       IAM_SERVICE_URL: http://iam-service:5003
+      MINIO_URL: http://minio:9000
+      MINIO_BUCKET: ${MINIO_BUCKET:-evroute-stations}
       JWT_SECRET: ${JWT_SECRET:-evroute-dev-jwt-secret-change-in-production-minimum-32-bytes}
       JWT_ISSUER: ${JWT_ISSUER:-evroute-iam}
       GATEWAY_CONNECT_TIMEOUT: ${GATEWAY_CONNECT_TIMEOUT:-3s}
@@ -87,6 +113,8 @@ services:
       routing-service:
         condition: service_healthy
       iam-service:
+        condition: service_healthy
+      minio:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/health"]
@@ -115,17 +143,25 @@ services:
       DB_PASSWORD: ${CHARGING_DB_PASSWORD:?CHARGING_DB_PASSWORD is required in root .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       OUTBOX_RELAY_ENABLED: ${OUTBOX_RELAY_ENABLED:-true}
+      MINIO_ENABLED: ${MINIO_ENABLED:-true}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_BASE_URL: ${MINIO_PUBLIC_BASE_URL:-http://localhost:8080/media}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-evrouteadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-evrouteadmin123}
+      MINIO_BUCKET: ${MINIO_BUCKET:-evroute-stations}
       AVAILABILITY_FRESHNESS_TTL: ${AVAILABILITY_FRESHNESS_TTL:-PT15M}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     depends_on:
       kafka:
         condition: service_healthy
+      minio:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:5001/health"]
       interval: 15s
       timeout: 5s
-      start_period: 30s
-      retries: 3
+      start_period: 50s
+      retries: 5
     restart: unless-stopped
     networks:
       - evroute-net
@@ -199,6 +235,8 @@ services:
 volumes:
   kafka-data:
     name: evroute-kafka-data
+  minio-data:
+    name: evroute-minio-data
 
 networks:
   evroute-net:

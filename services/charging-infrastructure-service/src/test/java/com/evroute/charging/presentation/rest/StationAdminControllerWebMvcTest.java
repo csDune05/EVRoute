@@ -2,8 +2,11 @@ package com.evroute.charging.presentation.rest;
 
 import com.evroute.charging.application.usecase.CreateStationUseCase;
 import com.evroute.charging.application.usecase.DeactivateStationUseCase;
+import com.evroute.charging.application.usecase.DeleteStationImageUseCase;
 import com.evroute.charging.application.usecase.UpdateStationAvailabilityUseCase;
 import com.evroute.charging.application.usecase.UpdateStationUseCase;
+import com.evroute.charging.application.usecase.UploadStationImageUseCase;
+import com.evroute.charging.domain.model.projection.StationImageSnapshot;
 import com.evroute.charging.common.error.DomainException;
 import com.evroute.charging.common.model.GeoPoint;
 import com.evroute.charging.domain.enums.AvailabilityState;
@@ -22,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -35,6 +39,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -117,6 +122,12 @@ class StationAdminControllerWebMvcTest {
 
     @MockitoBean
     private UpdateStationAvailabilityUseCase updateStationAvailabilityUseCase;
+
+    @MockitoBean
+    private UploadStationImageUseCase uploadStationImageUseCase;
+
+    @MockitoBean
+    private DeleteStationImageUseCase deleteStationImageUseCase;
 
     @Test
     void createStation_shouldReturn201WithLocationHeaderAndDetailBody() throws Exception {
@@ -273,6 +284,30 @@ class StationAdminControllerWebMvcTest {
                         .content(patchBody))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("REFERENCE_NOT_FOUND"));
+    }
+
+    @Test
+    void uploadAndDeleteStationImage_shouldValidateFileAndReturnGatewayMediaUrl() throws Exception {
+        byte[] jpegHeader = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10};
+        MockMultipartFile validFile = new MockMultipartFile("file", "station.jpg", "image/jpeg", jpegHeader);
+        String expectedUrl = "http://localhost:8080/media/stations/" + STATION_ID + "/img.jpg";
+
+        when(uploadStationImageUseCase.execute(any()))
+                .thenReturn(new StationImageSnapshot(STATION_ID, expectedUrl));
+
+        mockMvc.perform(multipart("/api/v1/admin/stations/{stationId}/image", STATION_ID).file(validFile))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stationId").value(STATION_ID.toString()))
+                .andExpect(jsonPath("$.imageUrl").value(expectedUrl));
+
+        MockMultipartFile fakeFile = new MockMultipartFile("file", "bad.jpg", "image/jpeg", "not-an-image".getBytes());
+        mockMvc.perform(multipart("/api/v1/admin/stations/{stationId}/image", STATION_ID).file(fakeFile))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        mockMvc.perform(delete("/api/v1/admin/stations/{stationId}/image", STATION_ID))
+                .andExpect(status().isNoContent());
     }
 
     private static StationDetail sampleDetail(UUID stationId) {

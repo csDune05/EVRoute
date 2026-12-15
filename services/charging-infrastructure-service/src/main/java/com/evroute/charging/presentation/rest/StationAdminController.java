@@ -3,17 +3,24 @@ package com.evroute.charging.presentation.rest;
 import com.evroute.charging.application.dto.CreateStationCommand;
 import com.evroute.charging.application.dto.UpdateStationAvailabilityCommand;
 import com.evroute.charging.application.dto.UpdateStationCommand;
+import com.evroute.charging.application.dto.UploadStationImageCommand;
 import com.evroute.charging.application.usecase.CreateStationUseCase;
 import com.evroute.charging.application.usecase.DeactivateStationUseCase;
+import com.evroute.charging.application.usecase.DeleteStationImageUseCase;
 import com.evroute.charging.application.usecase.UpdateStationAvailabilityUseCase;
 import com.evroute.charging.application.usecase.UpdateStationUseCase;
+import com.evroute.charging.application.usecase.UploadStationImageUseCase;
+import com.evroute.charging.common.error.DomainException;
 import com.evroute.charging.domain.model.projection.StationDetail;
+import com.evroute.charging.domain.model.projection.StationImageSnapshot;
 import com.evroute.charging.domain.model.projection.availability.StationAvailability;
 import com.evroute.charging.domain.model.valueobject.StationAvailabilityPatchSpec;
+import com.evroute.charging.domain.model.valueobject.StationImageUploadSpec;
 import com.evroute.charging.domain.model.valueobject.StationWriteSpec;
 import com.evroute.charging.presentation.rest.dto.response.ProblemDetailsResponse;
 import com.evroute.charging.presentation.rest.dto.response.StationAvailabilityResponse;
 import com.evroute.charging.presentation.rest.dto.response.StationDetailResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationImageResponse;
 import com.evroute.charging.presentation.rest.dto.request.StationWriteRequest;
 import com.evroute.charging.presentation.rest.dto.request.UpdateStationAvailabilityRequest;
 import com.evroute.charging.presentation.rest.mapper.StationAdminRestMapper;
@@ -27,6 +34,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -35,8 +43,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.UUID;
 
@@ -55,6 +66,8 @@ public class StationAdminController {
     private final UpdateStationUseCase updateStationUseCase;
     private final DeactivateStationUseCase deactivateStationUseCase;
     private final UpdateStationAvailabilityUseCase updateStationAvailabilityUseCase;
+    private final UploadStationImageUseCase uploadStationImageUseCase;
+    private final DeleteStationImageUseCase deleteStationImageUseCase;
     private final StationAdminRestMapper adminRestMapper;
     private final StationRestMapper stationRestMapper;
 
@@ -227,5 +240,92 @@ public class StationAdminController {
         );
 
         return stationRestMapper.toStationAvailabilityResponse(updated);
+    }
+
+    @Operation(
+            summary = "Tải lên ảnh đại diện cho trạm (lưu trên MinIO)",
+            description = """
+                    Tải tệp ảnh (JPEG, PNG hoặc WEBP, tối đa 5 MB) lên MinIO bucket của hệ thống và tự động
+                    cập nhật `stations.image_url` sang đường dẫn công khai qua API Gateway (`/media/...`).
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Đã tải ảnh lên MinIO và cập nhật đường dẫn thành công."),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Tệp ảnh rỗng, sai định dạng hoặc vượt quá 5 MB.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Không tìm thấy trạm.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "503",
+                    description = "Dịch vụ lưu trữ MinIO tạm thời không khả dụng.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            )
+    })
+    @PostMapping(value = "/{stationId}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public StationImageResponse uploadStationImage(
+            @Parameter(description = "UUID của trạm cần cập nhật ảnh.")
+            @PathVariable UUID stationId,
+            @Parameter(description = "Tệp ảnh (JPEG, PNG, WEBP, tối đa 5 MB).")
+            @RequestParam("file") MultipartFile file
+    ) {
+        byte[] content = readMultipartBytes(file);
+        StationImageUploadSpec spec = StationImageUploadSpec.of(content, file.getContentType());
+        StationImageSnapshot saved = uploadStationImageUseCase.execute(
+                new UploadStationImageCommand(stationId, spec)
+        );
+
+        return new StationImageResponse(saved.stationId(), saved.imageUrl());
+    }
+
+    @Operation(
+            summary = "Xóa ảnh đại diện của trạm",
+            description = "Đặt `stations.image_url = null` và xóa object tương ứng trên MinIO nếu ảnh do hệ thống quản lý."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Đã xóa ảnh trạm."),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Không tìm thấy trạm.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            )
+    })
+    @DeleteMapping("/{stationId}/image")
+    public ResponseEntity<Void> deleteStationImage(
+            @Parameter(description = "UUID của trạm cần xóa ảnh.")
+            @PathVariable UUID stationId
+    ) {
+        deleteStationImageUseCase.execute(stationId);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    private static byte[] readMultipartBytes(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw DomainException.invalidField("file", "tệp ảnh không được để trống");
+        }
+
+        try {
+            return file.getBytes();
+        } catch (IOException ex) {
+            throw DomainException.invalidField("file", "không thể đọc nội dung tệp ảnh tải lên");
+        }
     }
 }

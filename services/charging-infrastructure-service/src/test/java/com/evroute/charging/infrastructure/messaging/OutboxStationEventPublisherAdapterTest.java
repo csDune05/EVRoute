@@ -56,6 +56,7 @@ class OutboxStationEventPublisherAdapterTest {
                 20, 100, 2000, 5000, 100, 100000, 1000, 250, 10000,
                 null,
                 null,
+                null,
                 null
         );
         adapter = new OutboxStationEventPublisherAdapter(

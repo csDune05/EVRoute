@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: gateway
+  servlet:
+    multipart:
+      max-file-size: ${STATION_IMAGE_MAX_FILE_SIZE:5MB}
+      max-request-size: ${STATION_IMAGE_MAX_REQUEST_SIZE:6MB}
   config:
     import: optional:file:.env[.properties],optional:file:gateway/.env[.properties]
   threads:
@@ -76,6 +80,21 @@ spring:
                 - Path=/iam/swagger-ui.html,/iam/swagger-ui/**,/iam/v3/api-docs,/iam/v3/api-docs/**
               filters:
                 - StripPrefix=1
+            - id: station-media-public
+              uri: ${MINIO_URL:http://localhost:9000}
+              predicates:
+                - Path=/media/**
+                - Method=GET,HEAD
+              filters:
+                - StripPrefix=1
+                - PrefixPath=/${MINIO_BUCKET:evroute-stations}
+                - RemoveRequestHeader=Origin
+                - RemoveRequestHeader=Authorization
+                - RemoveResponseHeader=Access-Control-Allow-Origin
+                - RemoveResponseHeader=Access-Control-Allow-Credentials
+                - RemoveResponseHeader=Access-Control-Allow-Methods
+                - RemoveResponseHeader=Access-Control-Allow-Headers
+                - RemoveResponseHeader=Access-Control-Expose-Headers
 
 evroute:
   gateway:

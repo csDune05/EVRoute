@@ -52,7 +52,8 @@ class OutboxKafkaRelayTest {
                 20, 100, 2000, 5000, 100, 100000, 1000, 250, 10000,
                 null,
                 null,
-                new ChargingProperties.OutboxProperties(true, 1000L, 50, 3, 2000L, 5000L)
+                new ChargingProperties.OutboxProperties(true, 1000L, 50, 3, 2000L, 5000L),
+                null
         );
         relay = new OutboxKafkaRelay(outboxEventStore, kafkaTemplate, properties, FIXED_CLOCK);
     }

@@ -581,6 +581,54 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /api/v1/admin/stations/{stationId}/image:
+    post:
+      tags: [Station Administration]
+      summary: Tải lên ảnh đại diện cho trạm (lưu trên MinIO)
+      description: |
+        Tải tệp ảnh (JPEG, PNG, WEBP, tối đa 5 MB) lên MinIO bucket (`evroute-stations`) và tự động cập nhật
+        `stations.image_url` sang đường dẫn công khai qua API Gateway (`/media/...`).
+        Yêu cầu quyền `ADMIN` qua API Gateway.
+      operationId: uploadStationImage
+      parameters:
+        - $ref: '#/components/parameters/StationId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Đã tải ảnh lên MinIO và cập nhật đường dẫn thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationImageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/StationNotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      tags: [Station Administration]
+      summary: Xóa ảnh đại diện của trạm
+      description: Đặt `stations.image_url = null` và xóa object trên MinIO nếu do hệ thống quản lý.
+      operationId: deleteStationImage
+      parameters:
+        - $ref: '#/components/parameters/StationId'
+      responses:
+        '204':
+          description: Đã xóa ảnh trạm.
+        '404':
+          $ref: '#/components/responses/StationNotFound'
+
   /internal/v1/sync/stations/publish-all:
     servers:
       - url: http://localhost:5001
@@ -1540,6 +1588,18 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    StationImageResponse:
+      type: object
+      required: [stationId, imageUrl]
+      properties:
+        stationId:
+          type: string
+          format: uuid
+        imageUrl:
+          type: string
+          format: uri
+          example: http://localhost:8080/media/stations/9cd54d5c-8998-4d8c-a564-37d73a65b971/photo.jpg
 
     StationDetail:
       allOf:

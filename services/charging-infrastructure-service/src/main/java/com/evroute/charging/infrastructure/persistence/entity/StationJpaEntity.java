@@ -137,6 +137,11 @@ public class StationJpaEntity {
         this.updatedAt = now;
     }
 
+    public void updateImageUrl(String imageUrl, Instant now) {
+        this.imageUrl = imageUrl;
+        this.updatedAt = now;
+    }
+
     public void deactivate(Instant now) {
         this.status = StationStatus.INACTIVE;
         this.updatedAt = now;
