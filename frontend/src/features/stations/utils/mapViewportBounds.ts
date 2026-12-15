@@ -1,5 +1,7 @@
 import type { LatLngBounds } from 'leaflet';
 
+import type { GeoPoint } from '@/shared/types/common.types';
+
 export interface GeoBoundingBox {
   minLon: number;
   minLat: number;
@@ -54,6 +56,15 @@ export function isBoxContainedIn(inner: GeoBoundingBox, outer: GeoBoundingBox): 
     inner.minLat >= outer.minLat &&
     inner.maxLon <= outer.maxLon &&
     inner.maxLat <= outer.maxLat
+  );
+}
+
+export function isPointInBox(point: GeoPoint, box: GeoBoundingBox): boolean {
+  return (
+    point.longitude >= box.minLon &&
+    point.longitude <= box.maxLon &&
+    point.latitude >= box.minLat &&
+    point.latitude <= box.maxLat
   );
 }
 

@@ -12,6 +12,8 @@ import {
   useStationMapPins,
 } from '@/features/stations';
 import type { StationFilterState } from '@/features/stations';
+import { isPointInBox } from '@/features/stations/utils/mapViewportBounds';
+import type { GeoBoundingBox } from '@/features/stations/utils/mapViewportBounds';
 import { MAP_BOUNDS_DEBOUNCE_MS } from '@/shared/constants/hanoiMap';
 import { useMapState } from '@/shared/map';
 
@@ -22,6 +24,7 @@ export function ExploreMapPage() {
 
   const [filters, setFilters] = useState<StationFilterState>(EMPTY_STATION_FILTERS);
   const [activeBbox, setActiveBbox] = useState<string | null>(null);
+  const [viewportBox, setViewportBox] = useState<GeoBoundingBox | null>(null);
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
 
   const bboxTimerRef = useRef<number | null>(null);
@@ -79,13 +82,40 @@ export function ExploreMapPage() {
     return rawPins.filter((pin) => favoriteIds.has(pin.id));
   }, [effectiveFilters.favoritesOnly, favoriteIds, pinsQuery.data?.items]);
 
+  const isPinsTruncated = effectiveFilters.favoritesOnly
+    ? false
+    : (pinsQuery.data?.truncated ?? false);
+
+  const inViewportPinsCount = useMemo(() => {
+    if (!pinsQuery.data) {
+      return null;
+    }
+
+    if (!viewportBox) {
+      return visiblePins.length;
+    }
+
+    let count = 0;
+    for (const pin of visiblePins) {
+      if (isPointInBox(pin.location, viewportBox)) {
+        count += 1;
+      }
+    }
+
+    return count;
+  }, [pinsQuery.data, viewportBox, visiblePins]);
+
   const totalElements = useMemo(() => {
     if (!pinsQuery.data) {
       return null;
     }
 
-    return effectiveFilters.favoritesOnly ? visiblePins.length : pinsQuery.data.totalElements;
-  }, [effectiveFilters.favoritesOnly, pinsQuery.data, visiblePins.length]);
+    if (isPinsTruncated) {
+      return pinsQuery.data.totalElements;
+    }
+
+    return inViewportPinsCount ?? visiblePins.length;
+  }, [inViewportPinsCount, isPinsTruncated, pinsQuery.data, visiblePins.length]);
 
   const handleResetFilters = () => {
     setFilters(EMPTY_STATION_FILTERS);
@@ -96,10 +126,9 @@ export function ExploreMapPage() {
       <EvMapCanvas
         pins={visiblePins}
         totalElements={totalElements}
-        isPinsTruncated={
-          effectiveFilters.favoritesOnly ? false : (pinsQuery.data?.truncated ?? false)
-        }
+        isPinsTruncated={isPinsTruncated}
         onViewportBboxNeeded={handleViewportBboxNeeded}
+        onViewportBoxChanged={setViewportBox}
       />
 
       {isRoutingMode ? (
@@ -111,11 +140,9 @@ export function ExploreMapPage() {
             onFiltersChange={setFilters}
             onResetFilters={handleResetFilters}
             onOpenFilterModal={() => setIsFilterModalOpen(true)}
-            pinsCount={pinsQuery.data ? visiblePins.length : null}
+            pinsCount={inViewportPinsCount}
             pinsTotalElements={totalElements}
-            isPinsTruncated={
-              effectiveFilters.favoritesOnly ? false : (pinsQuery.data?.truncated ?? false)
-            }
+            isPinsTruncated={isPinsTruncated}
             isPinsFetching={pinsQuery.isFetching}
             pinsError={pinsQuery.isError ? pinsQuery.error : null}
             onRetryPins={() => {

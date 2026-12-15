@@ -4,6 +4,7 @@ import {
   expandAndClampViewportBox,
   formatBoxToBboxParam,
   isBoxContainedIn,
+  isPointInBox,
 } from '@/features/stations/utils/mapViewportBounds';
 
 describe('mapViewportBounds', () => {
@@ -66,5 +67,18 @@ describe('mapViewportBounds', () => {
     });
 
     expect(formatted).toBe('105.700000,20.900000,106.000000,21.200000');
+  });
+
+  it('accurately checks whether a station coordinate is inside the active viewport box', () => {
+    const viewport = {
+      minLon: 105.78,
+      minLat: 21.01,
+      maxLon: 105.84,
+      maxLat: 21.05,
+    };
+
+    expect(isPointInBox({ latitude: 21.03, longitude: 105.81 }, viewport)).toBe(true);
+    expect(isPointInBox({ latitude: 21.08, longitude: 105.81 }, viewport)).toBe(false);
+    expect(isPointInBox({ latitude: 21.03, longitude: 105.75 }, viewport)).toBe(false);
   });
 });

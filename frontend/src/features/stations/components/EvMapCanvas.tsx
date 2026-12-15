@@ -40,9 +40,14 @@ const USER_LOCATION_ICON = L.divIcon({
 interface MapControllerProps {
   isPinsTruncated: boolean;
   onViewportBboxNeeded: (bbox: string, immediate?: boolean) => void;
+  onViewportBoxChanged?: (box: GeoBoundingBox) => void;
 }
 
-function MapController({ isPinsTruncated, onViewportBboxNeeded }: MapControllerProps) {
+function MapController({
+  isPinsTruncated,
+  onViewportBboxNeeded,
+  onViewportBoxChanged,
+}: MapControllerProps) {
   const map = useMap();
   const {
     setMapInstance,
@@ -65,6 +70,8 @@ function MapController({ isPinsTruncated, onViewportBboxNeeded }: MapControllerP
   const syncViewportBounds = useCallback(
     (forceImmediate = false) => {
       const currentBox = latLngBoundsToBox(map.getBounds());
+      onViewportBoxChanged?.(currentBox);
+
       const coveredBox = coveredBoxRef.current;
 
       if (
@@ -80,7 +87,7 @@ function MapController({ isPinsTruncated, onViewportBboxNeeded }: MapControllerP
       coveredBoxRef.current = nextBufferedBox;
       onViewportBboxNeeded(formatBoxToBboxParam(nextBufferedBox), forceImmediate);
     },
-    [map, onViewportBboxNeeded],
+    [map, onViewportBboxNeeded, onViewportBoxChanged],
   );
 
   useEffect(() => {
@@ -161,6 +168,7 @@ export interface EvMapCanvasProps {
   totalElements: number | null;
   isPinsTruncated: boolean;
   onViewportBboxNeeded: (bbox: string, immediate?: boolean) => void;
+  onViewportBoxChanged?: (box: GeoBoundingBox) => void;
 }
 
 export function EvMapCanvas({
@@ -168,6 +176,7 @@ export function EvMapCanvas({
   totalElements,
   isPinsTruncated,
   onViewportBboxNeeded,
+  onViewportBoxChanged,
 }: EvMapCanvasProps) {
   const {
     userLocation,
@@ -269,6 +278,7 @@ export function EvMapCanvas({
         <MapController
           isPinsTruncated={isPinsTruncated}
           onViewportBboxNeeded={onViewportBboxNeeded}
+          onViewportBoxChanged={onViewportBoxChanged}
         />
 
         {userLocation && (
