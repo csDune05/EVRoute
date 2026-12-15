@@ -1,4 +1,5 @@
 import type {
+  StationImageResponse,
   StationWriteRequest,
   UpdateStationAvailabilityRequest,
 } from '@/features/admin/types/admin.types';
@@ -42,4 +43,25 @@ export async function patchAdminStationAvailability(
   );
 
   return response.data;
+}
+
+export async function uploadAdminStationImage(
+  stationId: string,
+  file: File,
+): Promise<StationImageResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await httpClient.post<StationImageResponse>(
+    `${API_PREFIX.CHARGING}/admin/stations/${encodeURIComponent(stationId)}/image`,
+    formData,
+  );
+
+  return response.data;
+}
+
+export async function deleteAdminStationImage(stationId: string): Promise<void> {
+  await httpClient.delete(
+    `${API_PREFIX.CHARGING}/admin/stations/${encodeURIComponent(stationId)}/image`,
+  );
 }

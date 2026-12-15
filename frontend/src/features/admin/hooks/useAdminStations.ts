@@ -3,8 +3,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   createAdminStation,
   deactivateAdminStation,
+  deleteAdminStationImage,
   patchAdminStationAvailability,
   updateAdminStation,
+  uploadAdminStationImage,
 } from '@/features/admin/api/adminStationsApi';
 import type {
   StationWriteRequest,
@@ -105,10 +107,43 @@ export function useAdminStationMutations() {
     },
   });
 
+  const uploadImageMutation = useMutation({
+    mutationFn: ({ stationId, file }: { stationId: string; file: File }) =>
+      uploadAdminStationImage(stationId, file),
+    onSuccess: () => {
+      invalidateStationQueries();
+    },
+    onError: (error: unknown) => {
+      pushToast({
+        title: 'Không thể tải ảnh trạm lên MinIO',
+        description: isApiProblemError(error)
+          ? error.detail
+          : 'Vui lòng kiểm tra định dạng ảnh (JPEG/PNG/WEBP, tối đa 5 MB) và thử lại.',
+        tone: 'warn',
+      });
+    },
+  });
+
+  const deleteImageMutation = useMutation({
+    mutationFn: (stationId: string) => deleteAdminStationImage(stationId),
+    onSuccess: () => {
+      invalidateStationQueries();
+    },
+    onError: (error: unknown) => {
+      pushToast({
+        title: 'Không thể xóa ảnh trạm',
+        description: isApiProblemError(error) ? error.detail : 'Vui lòng thử lại sau.',
+        tone: 'warn',
+      });
+    },
+  });
+
   return {
     createMutation,
     updateMutation,
     deactivateMutation,
     patchAvailabilityMutation,
+    uploadImageMutation,
+    deleteImageMutation,
   };
 }

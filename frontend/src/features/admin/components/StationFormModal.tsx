@@ -2,6 +2,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { StationImageUploadField } from '@/features/admin/components/StationImageUploadField';
 import { useAdminStationMutations } from '@/features/admin/hooks/useAdminStations';
 import type {
   StationServiceWriteRequest,
@@ -205,7 +206,8 @@ function StationFormBody({
   connectors,
   onClose,
 }: StationFormBodyProps) {
-  const { createMutation, updateMutation } = useAdminStationMutations();
+  const { createMutation, updateMutation, uploadImageMutation, deleteImageMutation } =
+    useAdminStationMutations();
   const baseWriteTemplate = useMemo(
     () => (initialDetail ? mapStationDetailToWriteRequest(initialDetail) : null),
     [initialDetail],
@@ -227,7 +229,8 @@ function StationFormBody({
     initialDetail?.location ? String(initialDetail.location.longitude) : '105.854165',
   );
   const [phoneNumber, setPhoneNumber] = useState(initialDetail?.phoneNumber ?? '');
-  const [imageUrl, setImageUrl] = useState(initialDetail?.imageUrl ?? '');
+  const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
+  const [removeExistingImage, setRemoveExistingImage] = useState(false);
   const [services, setServices] = useState<EditableServiceRow[]>(() =>
     buildInitialServiceRows(initialDetail, defaultOperatorId),
   );
@@ -505,18 +508,34 @@ function StationFormBody({
       administrativeAreaId: administrativeAreaId ? Number(administrativeAreaId) : null,
       timezone: baseWriteTemplate?.timezone ?? 'Asia/Ho_Chi_Minh',
       phoneNumber: phoneNumber.trim() || null,
-      imageUrl: imageUrl.trim() || null,
+      imageUrl: initialDetail?.imageUrl ?? null,
       status,
       openingHours: baseWriteTemplate?.openingHours ?? [],
       services: servicesPayload,
     };
 
     try {
-      if (initialDetail) {
-        await updateMutation.mutateAsync({ stationId: initialDetail.id, payload });
-      } else {
-        await createMutation.mutateAsync(payload);
+      const savedStation = initialDetail
+        ? await updateMutation.mutateAsync({ stationId: initialDetail.id, payload })
+        : await createMutation.mutateAsync(payload);
+
+      if (pendingImageFile) {
+        try {
+          await uploadImageMutation.mutateAsync({
+            stationId: savedStation.id,
+            file: pendingImageFile,
+          });
+        } catch {
+          // Station profile was already saved; uploadImageMutation displays a clear warning toast.
+        }
+      } else if (removeExistingImage && initialDetail?.imageUrl) {
+        try {
+          await deleteImageMutation.mutateAsync(savedStation.id);
+        } catch {
+          // Station profile was already saved; deleteImageMutation displays a clear warning toast.
+        }
       }
+
       onClose();
     } catch (error: unknown) {
       setFieldErrors(getFieldErrorMap(error));
@@ -526,7 +545,11 @@ function StationFormBody({
     }
   };
 
-  const isSaving = createMutation.isPending || updateMutation.isPending;
+  const isSaving =
+    createMutation.isPending ||
+    updateMutation.isPending ||
+    uploadImageMutation.isPending ||
+    deleteImageMutation.isPending;
 
   return (
     <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
@@ -597,14 +620,16 @@ function StationFormBody({
           placeholder="1900232389"
           value={phoneNumber}
           onChange={(event) => setPhoneNumber(event.target.value)}
+          containerClassName="sm:col-span-2"
         />
 
-        <Input
-          label="Đường dẫn ảnh trạm (tùy chọn)"
-          type="url"
-          placeholder="https://..."
-          value={imageUrl}
-          onChange={(event) => setImageUrl(event.target.value)}
+        <StationImageUploadField
+          existingImageUrl={initialDetail?.imageUrl ?? null}
+          pendingFile={pendingImageFile}
+          markedForDelete={removeExistingImage}
+          onSelectFile={setPendingImageFile}
+          onToggleDeleteExisting={setRemoveExistingImage}
+          disabled={isSaving}
         />
       </div>
 

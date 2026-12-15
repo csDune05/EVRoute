@@ -88,6 +88,11 @@ export interface UpdateStationAvailabilityRequest {
   batterySwap?: SwapAvailabilityPatchItem[];
 }
 
+export interface StationImageResponse {
+  stationId: string;
+  imageUrl: string;
+}
+
 export interface AdminUserQueryParams {
   keyword?: string;
   role?: UserRole;

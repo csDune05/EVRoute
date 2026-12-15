@@ -16,7 +16,7 @@ import {
   DeactivateStationModal,
   StationFormModal,
 } from '@/features/admin';
-import { useStationSearch } from '@/features/stations';
+import { getStationPinCategory, StationPhoto, useStationSearch } from '@/features/stations';
 import type { StationSummary } from '@/features/stations';
 import { PowerBadge, ServiceTypeChips, StationStatusBadge } from '@/shared/components/domain';
 import {
@@ -228,10 +228,27 @@ export function AdminStationsPage() {
           <div className="space-y-3 lg:hidden">
             {items.map((station) => (
               <Card key={station.id} padding="sm" className="space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="ev-title-card truncate">{station.name}</p>
-                    <p className="ev-caption line-clamp-2 mt-0.5">{station.address}</p>
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <StationPhoto
+                      imageUrl={station.imageUrl}
+                      stationName={station.name}
+                      category={getStationPinCategory({
+                        id: station.id,
+                        name: station.name,
+                        location: station.location ?? { latitude: 21.0285, longitude: 105.8048 },
+                        status: station.status,
+                        serviceTypes: station.serviceTypes,
+                        maximumPowerKw: station.maximumPowerKw,
+                        openingStatus: station.openingStatus,
+                      })}
+                      compact
+                      className="h-11 w-11 shrink-0 rounded-xl"
+                    />
+                    <div className="min-w-0">
+                      <p className="ev-title-card truncate">{station.name}</p>
+                      <p className="ev-caption line-clamp-2 mt-0.5">{station.address}</p>
+                    </div>
                   </div>
                   <StationStatusBadge status={station.status} size="sm" />
                 </div>
@@ -306,14 +323,38 @@ export function AdminStationsPage() {
                   {items.map((station) => (
                     <tr key={station.id} className="hover:bg-canvas/60 transition-colors">
                       <td className="px-4 py-3 max-w-md">
-                        <p className="ev-title-card truncate">{station.name}</p>
-                        <p className="ev-caption truncate mt-0.5">{station.address}</p>
-                        {station.operators.length > 0 && (
-                          <p className="ev-caption text-ink-muted mt-0.5">
-                            {station.operators.map((op) => op.name).join(', ')}
-                            {station.administrativeArea ? ` · ${station.administrativeArea.name}` : ''}
-                          </p>
-                        )}
+                        <div className="flex items-center gap-3">
+                          <StationPhoto
+                            imageUrl={station.imageUrl}
+                            stationName={station.name}
+                            category={getStationPinCategory({
+                              id: station.id,
+                              name: station.name,
+                              location: station.location ?? {
+                                latitude: 21.0285,
+                                longitude: 105.8048,
+                              },
+                              status: station.status,
+                              serviceTypes: station.serviceTypes,
+                              maximumPowerKw: station.maximumPowerKw,
+                              openingStatus: station.openingStatus,
+                            })}
+                            compact
+                            className="h-11 w-11 shrink-0 rounded-xl"
+                          />
+                          <div className="min-w-0">
+                            <p className="ev-title-card truncate">{station.name}</p>
+                            <p className="ev-caption truncate mt-0.5">{station.address}</p>
+                            {station.operators.length > 0 && (
+                              <p className="ev-caption text-ink-muted mt-0.5">
+                                {station.operators.map((op) => op.name).join(', ')}
+                                {station.administrativeArea
+                                  ? ` · ${station.administrativeArea.name}`
+                                  : ''}
+                              </p>
+                            )}
+                          </div>
+                        </div>
                       </td>
 
                       <td className="px-3 py-3">

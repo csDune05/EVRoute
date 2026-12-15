@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import type { StationPinCategory } from '@/features/stations/components/stationPinStyle';
 import { cn } from '@/shared/lib/cn';
+import { resolveMediaUrl } from '@/shared/lib/mediaUrl';
 
 export interface StationPhotoProps {
   imageUrl: string | null | undefined;
@@ -44,16 +45,17 @@ export function StationPhoto({
   className,
 }: StationPhotoProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const canShowImage = Boolean(imageUrl && failedUrl !== imageUrl);
+  const resolvedUrl = resolveMediaUrl(imageUrl);
+  const canShowImage = Boolean(resolvedUrl && failedUrl !== resolvedUrl);
 
-  if (canShowImage && imageUrl) {
+  if (canShowImage && resolvedUrl) {
     return (
       <div className={cn('relative overflow-hidden bg-surface-subtle', className)}>
         <img
-          src={imageUrl}
+          src={resolvedUrl}
           alt={`Ảnh trạm sạc ${stationName}`}
           loading="lazy"
-          onError={() => setFailedUrl(imageUrl)}
+          onError={() => setFailedUrl(resolvedUrl)}
           className="h-full w-full object-cover"
         />
       </div>
