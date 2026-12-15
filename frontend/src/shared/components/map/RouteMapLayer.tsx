@@ -40,7 +40,7 @@ function createRankMarkerIcon(rank: number, isSelected: boolean): L.DivIcon {
 
 export function RouteMapLayer() {
   const map = useMap();
-  const { routeOverlay, setSelectedRankedStationId } = useMapState();
+  const { routeOverlay, setSelectedRankedStationId, setSelectedStationId } = useMapState();
 
   const primaryPositions = useMemo(
     () => geoJsonLineToLeafletLatLngs(routeOverlay?.primaryLine),
@@ -160,6 +160,7 @@ export function RouteMapLayer() {
           eventHandlers={{
             click: (event) => {
               L.DomEvent.stopPropagation(event);
+              setSelectedStationId(null);
               setSelectedRankedStationId(line.id);
             },
           }}
@@ -230,6 +231,7 @@ export function RouteMapLayer() {
           eventHandlers={{
             click: (event) => {
               L.DomEvent.stopPropagation(event);
+              setSelectedStationId(null);
               setSelectedRankedStationId(marker.id);
             },
           }}

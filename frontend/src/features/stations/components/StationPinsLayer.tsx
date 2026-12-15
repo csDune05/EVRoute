@@ -56,6 +56,7 @@ export const StationPinsLayer = memo(function StationPinsLayer({
       hiddenSelectedIdRef.current = null;
       group.clearLayers();
       group.remove();
+      renderer.remove();
       baseGroupRef.current = null;
       canvasRendererRef.current = null;
     };

@@ -210,11 +210,12 @@ export function EvMapCanvas({
         return;
       }
 
+      setSelectedStationId(pin.id);
+
       if (isRoutingMode) {
         return;
       }
 
-      setSelectedStationId(pin.id);
       const currentZoom = mapInstance?.getZoom() ?? HANOI_DEFAULT_ZOOM;
       const targetZoom = Math.min(
         HANOI_MAX_ZOOM,
@@ -251,7 +252,6 @@ export function EvMapCanvas({
         zoom={HANOI_DEFAULT_ZOOM}
         minZoom={HANOI_MIN_ZOOM}
         maxZoom={HANOI_MAX_ZOOM}
-        preferCanvas
         zoomControl={false}
         wheelPxPerZoomLevel={110}
         inertiaDeceleration={2600}
@@ -285,7 +285,7 @@ export function EvMapCanvas({
 
         <StationPinsLayer
           pins={pins}
-          selectedStationId={isRoutingMode ? null : selectedStationId}
+          selectedStationId={selectedStationId}
           onSelectPin={handleSelectPin}
         />
 
@@ -326,10 +326,11 @@ export function EvMapCanvas({
         onToggleNearbySheet={() => setIsNearbySheetOpen(!isNearbySheetOpen)}
       />
 
-      {!isRoutingMode && selectedStationId && !isNearbySheetOpen && (
+      {selectedStationId && !isNearbySheetOpen && !mapPickTarget && (
         <StationPreviewSheet
           stationId={selectedStationId}
           initialPin={selectedPin}
+          isRoutingMode={isRoutingMode}
           onClose={() => setSelectedStationId(null)}
         />
       )}

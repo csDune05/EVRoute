@@ -35,6 +35,7 @@ import { useMapState } from '@/shared/map';
 export interface StationPreviewSheetProps {
   stationId: string;
   initialPin: StationMapPin | null;
+  isRoutingMode?: boolean;
   onClose: () => void;
 }
 
@@ -55,6 +56,7 @@ const OPENING_TEXT_STYLES: Record<OpeningStatus, string> = {
 export function StationPreviewSheet({
   stationId,
   initialPin,
+  isRoutingMode = false,
   onClose,
 }: StationPreviewSheetProps) {
   const navigate = useNavigate();
@@ -116,7 +118,10 @@ export function StationPreviewSheet({
       role="region"
       aria-label={`Thông tin trạm ${stationName}`}
       className={cn(
-        'absolute left-3 right-3 bottom-[74px] lg:left-4 lg:right-auto lg:bottom-5 lg:w-[404px] z-30',
+        'absolute left-3 right-3 lg:right-auto lg:bottom-5 lg:w-[404px]',
+        isRoutingMode
+          ? 'bottom-3 z-40 lg:left-[460px]'
+          : 'bottom-[74px] z-30 lg:left-4',
         'pb-[env(safe-area-inset-bottom)] lg:pb-0',
       )}
     >
