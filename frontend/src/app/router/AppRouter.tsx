@@ -3,7 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from '@/app/layouts/AdminLayout';
 import { MapLayout } from '@/app/layouts/MapLayout';
 import { PageLayout } from '@/app/layouts/PageLayout';
-import { AdminGuard } from '@/features/auth';
+import { AdminGuard, AuthModal, ProfileModal } from '@/features/auth';
 import { AdminOverviewPage } from '@/pages/AdminOverviewPage';
 import { AdminStationsPage } from '@/pages/AdminStationsPage';
 import { AdminUsersPage } from '@/pages/AdminUsersPage';
@@ -37,6 +37,9 @@ export function AppRouter() {
           </Route>
         </Route>
       </Routes>
+
+      <AuthModal />
+      <ProfileModal />
     </BrowserRouter>
   );
 }

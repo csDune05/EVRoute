@@ -8,11 +8,15 @@ export type {
   OpenAuthModalOptions,
 } from '@/features/auth/context/authContext';
 export { AuthProvider } from '@/features/auth/context/AuthProvider';
+export { useFavoriteStations } from '@/features/auth/hooks/useFavoriteStations';
+export type { UseFavoriteStationsResult } from '@/features/auth/hooks/useFavoriteStations';
 export type {
   AuthResponse,
   ChangePasswordRequest,
+  FavoriteStationResponse,
   LoginRequest,
   RegisterRequest,
+  SaveFavoriteStationRequest,
   UpdateProfileRequest,
   UserProfileResponse,
 } from '@/features/auth/types/auth.types';

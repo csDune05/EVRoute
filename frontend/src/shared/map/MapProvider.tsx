@@ -11,6 +11,7 @@ import { useToast } from '@/shared/hooks/toastContext';
 import { useGeolocation } from '@/shared/hooks/useGeolocation';
 import { geoPointToLatLng, latLngToGeoPoint } from '@/shared/lib/geo';
 import { MapStateContext } from '@/shared/map/mapContext';
+import type { FlyToPointOptions } from '@/shared/map/mapContext';
 import type { GeoPoint } from '@/shared/types/common.types';
 
 export interface MapProviderProps {
@@ -51,31 +52,50 @@ export function MapProvider({ children }: MapProviderProps) {
     return latLngToGeoPoint(center.lat, center.lng);
   }, []);
 
-  const flyToPoint = useCallback((point: GeoPoint, zoom = HANOI_STATION_FOCUS_ZOOM) => {
-    const map = mapRef.current;
-    if (!map) {
-      return;
-    }
+  const flyToPoint = useCallback(
+    (point: GeoPoint, zoomOrOptions?: number | FlyToPointOptions) => {
+      const map = mapRef.current;
+      if (!map) {
+        return;
+      }
 
-    const targetLatLng = geoPointToLatLng(point);
-    const currentZoom = map.getZoom();
+      const zoom =
+        typeof zoomOrOptions === 'number'
+          ? zoomOrOptions
+          : (zoomOrOptions?.zoom ?? HANOI_STATION_FOCUS_ZOOM);
+      const offsetY = typeof zoomOrOptions === 'object' ? (zoomOrOptions.offsetY ?? 0) : 0;
 
-    if (currentZoom === zoom) {
-      map.panTo(targetLatLng, {
+      const rawLatLng = geoPointToLatLng(point);
+      const targetLatLng: [number, number] =
+        offsetY !== 0
+          ? (() => {
+              const projected = map.project(rawLatLng, zoom);
+              const shifted = map.unproject([projected.x, projected.y + offsetY], zoom);
+
+              return [shifted.lat, shifted.lng];
+            })()
+          : rawLatLng;
+
+      const currentZoom = map.getZoom();
+
+      if (currentZoom === zoom) {
+        map.panTo(targetLatLng, {
+          animate: true,
+          duration: 0.75,
+          easeLinearity: 0.25,
+        });
+
+        return;
+      }
+
+      map.flyTo(targetLatLng, zoom, {
         animate: true,
-        duration: 0.75,
+        duration: 0.9,
         easeLinearity: 0.25,
       });
-
-      return;
-    }
-
-    map.flyTo(targetLatLng, zoom, {
-      animate: true,
-      duration: 0.9,
-      easeLinearity: 0.25,
-    });
-  }, []);
+    },
+    [],
+  );
 
   const requestAndFocusUserLocation = useCallback(async (): Promise<GeoPoint | null> => {
     const knownLocation = userLocationRef.current;

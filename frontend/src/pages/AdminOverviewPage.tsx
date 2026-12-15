@@ -72,10 +72,8 @@ export function AdminOverviewPage() {
     <div className="mx-auto max-w-5xl space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-ink-primary">
-            Tổng quan & Trạng thái hệ thống
-          </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
+          <h1 className="ev-title-page">Tổng quan & Trạng thái hệ thống</h1>
+          <p className="mt-1 ev-body">
             Theo dõi kết nối trực tiếp các dịch vụ cốt lõi của nền tảng EVRoute.
           </p>
         </div>

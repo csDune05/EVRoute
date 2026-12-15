@@ -1,4 +1,4 @@
-import { AuthModal, AuthProvider, ProfileModal } from '@/features/auth';
+import { AuthProvider } from '@/features/auth';
 import { QueryProvider } from '@/app/providers/QueryProvider';
 import { ToastProvider } from '@/app/providers/ToastProvider';
 import { AppRouter } from '@/app/router/AppRouter';
@@ -11,8 +11,6 @@ export function App() {
         <AuthProvider>
           <MapProvider>
             <AppRouter />
-            <AuthModal />
-            <ProfileModal />
           </MapProvider>
         </AuthProvider>
       </ToastProvider>

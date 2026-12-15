@@ -8,6 +8,36 @@ export const StationStatus = {
 
 export type StationStatus = (typeof StationStatus)[keyof typeof StationStatus];
 
+export const ServiceStatus = {
+  OPERATIONAL: 'OPERATIONAL',
+  DEGRADED: 'DEGRADED',
+  MAINTENANCE: 'MAINTENANCE',
+  OUT_OF_SERVICE: 'OUT_OF_SERVICE',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export type ServiceStatus = (typeof ServiceStatus)[keyof typeof ServiceStatus];
+
+export const OpeningPeriodType = {
+  TIME_RANGE: 'TIME_RANGE',
+  OPEN_24_HOURS: 'OPEN_24_HOURS',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type OpeningPeriodType = (typeof OpeningPeriodType)[keyof typeof OpeningPeriodType];
+
+export const DayOfWeek = {
+  MONDAY: 'MONDAY',
+  TUESDAY: 'TUESDAY',
+  WEDNESDAY: 'WEDNESDAY',
+  THURSDAY: 'THURSDAY',
+  FRIDAY: 'FRIDAY',
+  SATURDAY: 'SATURDAY',
+  SUNDAY: 'SUNDAY',
+} as const;
+
+export type DayOfWeek = (typeof DayOfWeek)[keyof typeof DayOfWeek];
+
 export const StationServiceType = {
   CAR_CHARGING: 'CAR_CHARGING',
   MOTORBIKE_CHARGING: 'MOTORBIKE_CHARGING',

@@ -72,8 +72,8 @@ export function Modal({
       >
         <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-border shrink-0">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-ink-primary truncate">{title}</h2>
-            {description && <p className="text-xs text-ink-muted mt-0.5">{description}</p>}
+            <h2 className="ev-title-section truncate">{title}</h2>
+            {description && <p className="ev-meta mt-0.5">{description}</p>}
           </div>
 
           <button

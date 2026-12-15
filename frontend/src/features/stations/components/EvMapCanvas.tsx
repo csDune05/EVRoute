@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 
 import { MapControls } from '@/features/stations/components/MapControls';
-import { SelectedStationCallout } from '@/features/stations/components/SelectedStationCallout';
 import { StationPinsLayer } from '@/features/stations/components/StationPinsLayer';
+import { StationPreviewSheet } from '@/features/stations/components/StationPreviewSheet';
 import type { StationMapPin } from '@/features/stations/types/station.types';
 import {
   expandAndClampViewportBox,
@@ -157,7 +157,13 @@ export function EvMapCanvas({
       setSelectedStationId(pin.id);
       const currentZoom = mapInstance?.getZoom() ?? HANOI_DEFAULT_ZOOM;
       const targetZoom = Math.min(HANOI_MAX_ZOOM, Math.max(currentZoom, HANOI_STATION_FOCUS_ZOOM - 1));
-      flyToPoint(pin.location, targetZoom);
+      const containerWidth = mapInstance?.getSize().x ?? 0;
+      const isMobileViewport = containerWidth > 0 && containerWidth < 1024;
+      // Shift center downward on mobile so the selected pin always rests cleanly above the bottom card.
+      flyToPoint(pin.location, {
+        zoom: targetZoom,
+        offsetY: isMobileViewport ? 95 : 0,
+      });
     },
     [flyToPoint, mapInstance, setSelectedStationId],
   );
@@ -216,8 +222,12 @@ export function EvMapCanvas({
         onToggleNearbySheet={() => setIsNearbySheetOpen(!isNearbySheetOpen)}
       />
 
-      {selectedPin && !isNearbySheetOpen && (
-        <SelectedStationCallout pin={selectedPin} onClose={() => setSelectedStationId(null)} />
+      {selectedStationId && !isNearbySheetOpen && (
+        <StationPreviewSheet
+          stationId={selectedStationId}
+          initialPin={selectedPin}
+          onClose={() => setSelectedStationId(null)}
+        />
       )}
     </div>
   );

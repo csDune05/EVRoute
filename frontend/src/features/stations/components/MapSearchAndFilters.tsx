@@ -7,12 +7,14 @@ import {
   MapPin,
   Search,
   SlidersHorizontal,
+  Star,
   Tag,
   X,
   Zap,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useAuth, useFavoriteStations } from '@/features/auth';
 import {
   countActiveStationFilters,
   filterStateToQueryParams,
@@ -23,6 +25,7 @@ import { OpeningStatusBadge, PowerBadge, ServiceTypeChips } from '@/shared/compo
 import { EmptyState, ErrorBanner, Skeleton } from '@/shared/components/ui';
 import { ChargingCurrentType, StationServiceType } from '@/shared/constants/evEnums';
 import { HANOI_STATION_FOCUS_ZOOM, SEARCH_DEBOUNCE_MS } from '@/shared/constants/hanoiMap';
+import { useToast } from '@/shared/hooks/toastContext';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { cn } from '@/shared/lib/cn';
 import { useMapState } from '@/shared/map';
@@ -52,7 +55,10 @@ export function MapSearchAndFilters({
   pinsError,
   onRetryPins,
 }: MapSearchAndFiltersProps) {
-  const { flyToPoint, setSelectedStationId, setIsNearbySheetOpen } = useMapState();
+  const { flyToPoint, mapInstance, setSelectedStationId, setIsNearbySheetOpen } = useMapState();
+  const { isAuthenticated, openAuthModal } = useAuth();
+  const { favorites, favoriteIds } = useFavoriteStations();
+  const { pushToast } = useToast();
 
   const [keyword, setKeyword] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -66,10 +72,19 @@ export function MapSearchAndFilters({
       ...filterStateToQueryParams(filters),
       q: debouncedKeyword,
       page: 0,
-      size: 8,
+      size: filters.favoritesOnly ? 50 : 8,
     },
     isDropdownOpen && debouncedKeyword.length >= 2,
   );
+
+  const displayedSearchItems = useMemo(() => {
+    const items = searchQuery.data?.items ?? [];
+    if (isAuthenticated && filters.favoritesOnly) {
+      return items.filter((item) => favoriteIds.has(item.id)).slice(0, 8);
+    }
+
+    return items;
+  }, [favoriteIds, filters.favoritesOnly, isAuthenticated, searchQuery.data?.items]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -126,13 +141,39 @@ export function MapSearchAndFilters({
     });
   };
 
+  const toggleFavoritesOnly = () => {
+    if (!isAuthenticated) {
+      pushToast({
+        title: 'Cần tài khoản để lọc trạm yêu thích',
+        description: 'Vui lòng đăng nhập để xem và lọc các trạm sạc bạn đã lưu.',
+        tone: 'warn',
+      });
+      openAuthModal({
+        tab: 'login',
+        promptMessage: 'Đăng nhập vào tài khoản EVRoute để lọc các trạm sạc yêu thích của bạn.',
+      });
+
+      return;
+    }
+
+    onFiltersChange({
+      ...filters,
+      favoritesOnly: !filters.favoritesOnly,
+    });
+  };
+
   const handleSelectStation = (station: StationSummary) => {
     setKeyword(station.name);
     setIsDropdownOpen(false);
     setIsNearbySheetOpen(false);
     setSelectedStationId(station.id);
     if (station.location) {
-      flyToPoint(station.location, HANOI_STATION_FOCUS_ZOOM);
+      const containerWidth = mapInstance?.getSize().x ?? 0;
+      const isMobileViewport = containerWidth > 0 && containerWidth < 1024;
+      flyToPoint(station.location, {
+        zoom: HANOI_STATION_FOCUS_ZOOM,
+        offsetY: isMobileViewport ? 95 : 0,
+      });
     }
   };
 
@@ -168,7 +209,7 @@ export function MapSearchAndFilters({
             }}
             placeholder="Tìm tên trạm sạc, địa chỉ tại Hà Nội..."
             aria-label="Tìm kiếm trạm sạc hoặc địa chỉ tại Hà Nội"
-            className="min-h-10 w-full bg-transparent text-base lg:text-sm font-medium text-ink-primary placeholder:text-ink-muted focus:outline-none"
+            className="min-h-10 w-full bg-transparent text-[13.5px] lg:text-sm font-normal text-ink-primary placeholder:text-ink-muted focus:outline-none"
           />
 
           {keyword && (
@@ -227,7 +268,7 @@ export function MapSearchAndFilters({
                   }}
                 />
               </div>
-            ) : searchQuery.data && searchQuery.data.items.length === 0 ? (
+            ) : searchQuery.data && displayedSearchItems.length === 0 ? (
               <EmptyState
                 icon={<Search className="h-5 w-5 text-ink-muted" aria-hidden="true" />}
                 title="Không tìm thấy trạm sạc phù hợp"
@@ -236,7 +277,7 @@ export function MapSearchAndFilters({
               />
             ) : (
               <ul className="divide-y divide-border/70">
-                {searchQuery.data?.items.map((station) => (
+                {displayedSearchItems.map((station) => (
                   <li key={station.id}>
                     <button
                       type="button"
@@ -248,10 +289,8 @@ export function MapSearchAndFilters({
                       </span>
 
                       <div className="min-w-0 flex-1 space-y-1">
-                        <p className="text-sm font-semibold text-ink-primary truncate">
-                          {station.name}
-                        </p>
-                        <p className="text-xs text-ink-secondary truncate">{station.address}</p>
+                        <p className="ev-title-card truncate">{station.name}</p>
+                        <p className="ev-meta truncate">{station.address}</p>
                         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                           <ServiceTypeChips serviceTypes={station.serviceTypes} />
                           <PowerBadge powerKw={station.maximumPowerKw} />
@@ -272,6 +311,25 @@ export function MapSearchAndFilters({
         aria-label="Bộ lọc nhanh trạm sạc"
         className="pointer-events-auto mt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
       >
+        <QuickFilterChip
+          isActive={isAuthenticated && filters.favoritesOnly}
+          accent="warn"
+          icon={
+            <Star
+              className={cn(
+                'h-3.5 w-3.5',
+                isAuthenticated && filters.favoritesOnly && 'fill-current',
+              )}
+              aria-hidden="true"
+            />
+          }
+          label={
+            isAuthenticated && favorites.length > 0
+              ? `Yêu thích (${favorites.length})`
+              : 'Yêu thích'
+          }
+          onClick={toggleFavoritesOnly}
+        />
         <QuickFilterChip
           isActive={isCarActive}
           icon={<Car className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -341,9 +399,11 @@ export function MapSearchAndFilters({
               </>
             ) : pinsTotalElements !== null ? (
               <span className="tabular-nums">
-                {isPinsTruncated && pinsCount !== null
-                  ? `Hiển thị ${pinsCount.toLocaleString('vi-VN')} / ${pinsTotalElements.toLocaleString('vi-VN')} trạm · Phóng to để xem thêm`
-                  : `${pinsTotalElements.toLocaleString('vi-VN')} trạm trong khu vực`}
+                {isAuthenticated && filters.favoritesOnly
+                  ? `${pinsTotalElements.toLocaleString('vi-VN')} trạm yêu thích trong khu vực`
+                  : isPinsTruncated && pinsCount !== null
+                    ? `Hiển thị ${pinsCount.toLocaleString('vi-VN')} / ${pinsTotalElements.toLocaleString('vi-VN')} trạm · Phóng to để xem thêm`
+                    : `${pinsTotalElements.toLocaleString('vi-VN')} trạm trong khu vực`}
               </span>
             ) : (
               <span>Bản đồ trạm sạc Hà Nội</span>
@@ -357,22 +417,34 @@ export function MapSearchAndFilters({
 
 interface QuickFilterChipProps {
   isActive: boolean;
+  accent?: 'brand' | 'warn';
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
 }
 
-function QuickFilterChip({ isActive, icon, label, onClick }: QuickFilterChipProps) {
+function QuickFilterChip({
+  isActive,
+  accent = 'brand',
+  icon,
+  label,
+  onClick,
+}: QuickFilterChipProps) {
+  const activeStyle =
+    accent === 'warn'
+      ? 'border-status-warn bg-status-warn text-white'
+      : 'border-brand bg-brand text-white';
+
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={isActive}
       className={cn(
-        'inline-flex min-h-11 lg:min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap',
+        'inline-flex min-h-10 lg:min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium shadow-sm transition-colors cursor-pointer whitespace-nowrap',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30',
         isActive
-          ? 'border-brand bg-brand text-white'
+          ? `${activeStyle} font-semibold`
           : 'border-border/80 bg-surface/95 text-ink-primary hover:bg-surface-subtle',
       )}
     >

@@ -2,11 +2,14 @@ import type {
   AvailabilityFreshness,
   AvailabilityState,
   ChargingCurrentType,
+  DayOfWeek,
+  OpeningPeriodType,
   OpeningStatus,
   RankingCriterion,
   RankingPriorityPreset,
   RouteObjective,
   ServicePriceType,
+  ServiceStatus,
   StationServiceType,
   StationStatus,
   UserRole,
@@ -20,6 +23,30 @@ export const STATION_STATUS_LABELS: Record<StationStatus, string> = {
   MAINTENANCE: 'Đang bảo trì',
   TEMPORARILY_CLOSED: 'Tạm đóng cửa',
   UNKNOWN: 'Chưa rõ trạng thái',
+};
+
+export const SERVICE_STATUS_LABELS: Record<ServiceStatus, string> = {
+  OPERATIONAL: 'Đang vận hành',
+  DEGRADED: 'Hoạt động hạn chế',
+  MAINTENANCE: 'Đang bảo trì',
+  OUT_OF_SERVICE: 'Ngừng phục vụ',
+  UNKNOWN: 'Chưa rõ trạng thái',
+};
+
+export const OPENING_PERIOD_TYPE_LABELS: Record<OpeningPeriodType, string> = {
+  TIME_RANGE: 'Theo khung giờ',
+  OPEN_24_HOURS: 'Mở cửa 24/7',
+  CLOSED: 'Đóng cửa',
+};
+
+export const DAY_OF_WEEK_LABELS: Record<DayOfWeek, string> = {
+  MONDAY: 'Thứ 2',
+  TUESDAY: 'Thứ 3',
+  WEDNESDAY: 'Thứ 4',
+  THURSDAY: 'Thứ 5',
+  FRIDAY: 'Thứ 6',
+  SATURDAY: 'Thứ 7',
+  SUNDAY: 'Chủ nhật',
 };
 
 export const USER_ROLE_LABELS: Record<UserRole, string> = {

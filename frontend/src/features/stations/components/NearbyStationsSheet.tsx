@@ -1,6 +1,7 @@
-import { Compass, MapPin, Navigation, X } from 'lucide-react';
-import { useState } from 'react';
+import { Compass, MapPin, Navigation, Star, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
+import { useAuth, useFavoriteStations } from '@/features/auth';
 import { filterStateToQueryParams } from '@/features/stations/api/stationQueryParams';
 import { useNearbyStations } from '@/features/stations/hooks/useNearbyStations';
 import type {
@@ -71,11 +72,15 @@ function NearbyStationsSheetBody({
 }: NearbyStationsSheetBodyProps) {
   const {
     userLocation,
+    mapInstance,
     getViewportCenter,
     selectedStationId,
     setSelectedStationId,
     flyToPoint,
   } = useMapState();
+  const { isAuthenticated } = useAuth();
+  const { isFavorite, favoriteIds } = useFavoriteStations();
+  const isFavoritesOnly = isAuthenticated && filters.favoritesOnly;
 
   const [stage, setStage] = useState<BottomSheetStage>('half');
   const [radiusMeters, setRadiusMeters] = useState<number>(DEFAULT_NEARBY_RADIUS_METERS);
@@ -98,11 +103,20 @@ function NearbyStationsSheetBody({
       latitude: originPoint.latitude,
       longitude: originPoint.longitude,
       radiusMeters,
-      page,
-      size: 15,
+      page: isFavoritesOnly ? 0 : page,
+      size: isFavoritesOnly ? 100 : 15,
     },
     true,
   );
+
+  const displayedItems = useMemo(() => {
+    const items = nearbyQuery.data?.items ?? [];
+    if (!isFavoritesOnly) {
+      return items;
+    }
+
+    return items.filter((item) => favoriteIds.has(item.id));
+  }, [favoriteIds, isFavoritesOnly, nearbyQuery.data?.items]);
 
   const handleChangeRadius = (nextRadius: number) => {
     setRadiusMeters(nextRadius);
@@ -111,11 +125,18 @@ function NearbyStationsSheetBody({
 
   const handleSelectStation = (station: NearbyStationSummary) => {
     setSelectedStationId(station.id);
-    flyToPoint(station.location, HANOI_STATION_FOCUS_ZOOM);
-    setStage('peek');
+    const containerWidth = mapInstance?.getSize().x ?? 0;
+    const isMobileViewport = containerWidth > 0 && containerWidth < 1024;
+    flyToPoint(station.location, {
+      zoom: HANOI_STATION_FOCUS_ZOOM,
+      offsetY: isMobileViewport ? 95 : 0,
+    });
+    onClose();
   };
 
-  const totalElements = nearbyQuery.data?.page.totalElements ?? 0;
+  const totalElements = isFavoritesOnly
+    ? displayedItems.length
+    : (nearbyQuery.data?.page.totalElements ?? 0);
 
   return (
     <BottomSheet
@@ -182,10 +203,14 @@ function NearbyStationsSheetBody({
             void nearbyQuery.refetch();
           }}
         />
-      ) : !nearbyQuery.data || nearbyQuery.data.items.length === 0 ? (
+      ) : !nearbyQuery.data || displayedItems.length === 0 ? (
         <EmptyState
           icon={<MapPin className="h-6 w-6 text-ink-muted" aria-hidden="true" />}
-          title="Chưa có trạm phù hợp trong bán kính này"
+          title={
+            isFavoritesOnly
+              ? 'Chưa có trạm yêu thích nào trong bán kính này'
+              : 'Chưa có trạm phù hợp trong bán kính này'
+          }
           description="Thử mở rộng bán kính tìm kiếm hoặc bỏ bớt bộ lọc hiện tại."
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -202,7 +227,7 @@ function NearbyStationsSheetBody({
         />
       ) : (
         <div className="space-y-2.5">
-          {nearbyQuery.data.items.map((station) => {
+          {displayedItems.map((station) => {
             const firstPrice = station.referencePrices[0] ?? null;
             const isSelected = station.id === selectedStationId;
 
@@ -220,12 +245,16 @@ function NearbyStationsSheetBody({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-ink-primary line-clamp-1">
-                      {station.name}
+                    <p className="flex items-center gap-1.5 ev-title-card">
+                      <span className="truncate">{station.name}</span>
+                      {isFavorite(station.id) && (
+                        <Star
+                          className="h-3.5 w-3.5 shrink-0 fill-status-warn text-status-warn"
+                          aria-label="Trạm yêu thích"
+                        />
+                      )}
                     </p>
-                    <p className="mt-0.5 text-xs text-ink-secondary line-clamp-1">
-                      {station.address}
-                    </p>
+                    <p className="mt-0.5 ev-meta line-clamp-1">{station.address}</p>
                   </div>
 
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-route-soft px-2 py-0.5 text-xs font-semibold tabular-nums text-route">
@@ -252,7 +281,7 @@ function NearbyStationsSheetBody({
             );
           })}
 
-          {nearbyQuery.data.page.totalPages > 1 && (
+          {!isFavoritesOnly && nearbyQuery.data.page.totalPages > 1 && (
             <div className="pt-2">
               <Pagination
                 page={nearbyQuery.data.page.page + 1}

@@ -30,7 +30,7 @@ export function Input({
   return (
     <div className={cn('flex flex-col gap-1.5', containerClassName)}>
       {label && (
-        <label htmlFor={inputId} className="text-xs font-medium text-ink-secondary">
+        <label htmlFor={inputId} className="ev-label">
           {label}
         </label>
       )}
@@ -51,7 +51,7 @@ export function Input({
           aria-invalid={Boolean(error)}
           className={cn(
             'w-full bg-transparent text-ink-primary placeholder:text-ink-muted focus:outline-none',
-            'text-base lg:text-sm',
+            'text-[13.5px] lg:text-sm',
             className,
           )}
           {...rest}

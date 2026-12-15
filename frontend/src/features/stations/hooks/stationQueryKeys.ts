@@ -12,6 +12,9 @@ export const stationQueryKeys = {
     [...stationQueryKeys.all, 'search', params] as const,
   nearby: (params: NearbyStationsQueryParams) =>
     [...stationQueryKeys.all, 'nearby', params] as const,
+  detail: (stationId: string) => [...stationQueryKeys.all, 'detail', stationId] as const,
+  availability: (stationId: string) =>
+    [...stationQueryKeys.all, 'availability', stationId] as const,
   reference: () => [...stationQueryKeys.all, 'reference'] as const,
   operators: () => [...stationQueryKeys.reference(), 'operators'] as const,
   connectorTypes: () => [...stationQueryKeys.reference(), 'connector-types'] as const,

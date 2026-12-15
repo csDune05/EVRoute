@@ -3,10 +3,12 @@ import { API_PREFIX, httpClient } from '@/shared/api/httpClient';
 import type {
   AuthResponse,
   ChangePasswordRequest,
+  FavoriteStationResponse,
   LoginRequest,
   LogoutRequest,
   RefreshTokenRequest,
   RegisterRequest,
+  SaveFavoriteStationRequest,
   UpdateProfileRequest,
   UserProfileResponse,
 } from '@/features/auth/types/auth.types';
@@ -58,4 +60,33 @@ export async function updateCurrentUserProfile(
 
 export async function changeCurrentUserPassword(payload: ChangePasswordRequest): Promise<void> {
   await httpClient.post(`${API_PREFIX.IAM}/users/me/change-password`, payload);
+}
+
+export async function listMyFavoriteStations(
+  signal?: AbortSignal,
+): Promise<FavoriteStationResponse[]> {
+  const response = await httpClient.get<FavoriteStationResponse[]>(
+    `${API_PREFIX.IAM}/users/me/favorites`,
+    { signal },
+  );
+
+  return response.data;
+}
+
+export async function saveFavoriteStation(
+  stationId: string,
+  payload?: SaveFavoriteStationRequest,
+): Promise<FavoriteStationResponse> {
+  const response = await httpClient.put<FavoriteStationResponse>(
+    `${API_PREFIX.IAM}/users/me/favorites/${encodeURIComponent(stationId)}`,
+    payload ?? {},
+  );
+
+  return response.data;
+}
+
+export async function removeFavoriteStation(stationId: string): Promise<void> {
+  await httpClient.delete(
+    `${API_PREFIX.IAM}/users/me/favorites/${encodeURIComponent(stationId)}`,
+  );
 }

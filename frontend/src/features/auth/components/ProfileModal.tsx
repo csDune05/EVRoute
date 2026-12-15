@@ -1,21 +1,40 @@
-import { KeyRound, LogOut, Mail, Phone, Shield, User, UserCircle } from 'lucide-react';
+import {
+  ArrowUpRight,
+  KeyRound,
+  LogOut,
+  Mail,
+  Phone,
+  Shield,
+  Star,
+  Trash2,
+  User,
+  UserCircle,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/features/auth/context/authContext';
+import { useFavoriteStations } from '@/features/auth/hooks/useFavoriteStations';
 import type { UserProfileResponse } from '@/features/auth/types/auth.types';
 import { getFieldErrorMap, isApiProblemError } from '@/shared/api/problemDetails';
-import { Badge, Button, Input, Modal, Tabs } from '@/shared/components/ui';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorBanner,
+  Input,
+  Modal,
+  Skeleton,
+  Tabs,
+} from '@/shared/components/ui';
 import type { TabItem } from '@/shared/components/ui';
 import { UserRole } from '@/shared/constants/evEnums';
 import { USER_ROLE_LABELS, USER_STATUS_LABELS } from '@/shared/constants/labels';
+import { buildStationDetailPath } from '@/shared/constants/routes';
+import { formatDateTime } from '@/shared/lib/formatters';
 
-type ProfileTab = 'info' | 'security';
-
-const PROFILE_TABS: TabItem<ProfileTab>[] = [
-  { value: 'info', label: 'Thông tin cá nhân', icon: <User className="h-3.5 w-3.5" /> },
-  { value: 'security', label: 'Bảo mật & Phiên', icon: <KeyRound className="h-3.5 w-3.5" /> },
-];
+type ProfileTab = 'info' | 'favorites' | 'security';
 
 export function ProfileModal() {
   const { user, isProfileModalOpen, closeProfileModal } = useAuth();
@@ -29,19 +48,30 @@ export function ProfileModal() {
       isOpen={isProfileModalOpen}
       onClose={closeProfileModal}
       title="Tài khoản cá nhân"
-      size="sm"
+      size="md"
     >
-      <ProfileModalBody key={user.updatedAt} user={user} />
+      <ProfileModalBody key={user.updatedAt} user={user} onClose={closeProfileModal} />
     </Modal>
   );
 }
 
 interface ProfileModalBodyProps {
   user: UserProfileResponse;
+  onClose: () => void;
 }
 
-function ProfileModalBody({ user }: ProfileModalBodyProps) {
+function ProfileModalBody({ user, onClose }: ProfileModalBodyProps) {
+  const navigate = useNavigate();
   const { updateProfile, changePassword, logout, logoutAll } = useAuth();
+  const {
+    favorites,
+    isLoading: isLoadingFavorites,
+    isError: isFavoritesError,
+    error: favoritesError,
+    refetch: refetchFavorites,
+    isToggling,
+    removeFavorite,
+  } = useFavoriteStations();
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('info');
   const [fullName, setFullName] = useState(user.fullName);
@@ -58,6 +88,17 @@ function ProfileModalBody({ user }: ProfileModalBodyProps) {
   const [passwordFieldErrors, setPasswordFieldErrors] = useState<Record<string, string>>({});
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const profileTabs: TabItem<ProfileTab>[] = [
+    { value: 'info', label: 'Hồ sơ', icon: <User className="h-3.5 w-3.5" /> },
+    {
+      value: 'favorites',
+      label: 'Yêu thích',
+      icon: <Star className="h-3.5 w-3.5" />,
+      badge: favorites.length > 0 ? favorites.length : undefined,
+    },
+    { value: 'security', label: 'Bảo mật', icon: <KeyRound className="h-3.5 w-3.5" /> },
+  ];
 
   const handleSaveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -140,6 +181,11 @@ function ProfileModalBody({ user }: ProfileModalBodyProps) {
     }
   };
 
+  const handleOpenFavoriteStation = (stationId: string) => {
+    onClose();
+    navigate(buildStationDetailPath(stationId));
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-canvas p-3.5">
@@ -165,9 +211,9 @@ function ProfileModalBody({ user }: ProfileModalBodyProps) {
         </div>
       </div>
 
-      <Tabs items={PROFILE_TABS} value={activeTab} onChange={setActiveTab} fullWidth />
+      <Tabs items={profileTabs} value={activeTab} onChange={setActiveTab} fullWidth />
 
-      {activeTab === 'info' ? (
+      {activeTab === 'info' && (
         <form onSubmit={(event) => void handleSaveProfile(event)} className="space-y-3.5">
           <Input
             label="Họ và tên"
@@ -215,7 +261,75 @@ function ProfileModalBody({ user }: ProfileModalBodyProps) {
             Lưu thay đổi
           </Button>
         </form>
-      ) : (
+      )}
+
+      {activeTab === 'favorites' && (
+        <div className="space-y-2.5">
+          {isLoadingFavorites ? (
+            <div className="space-y-2">
+              <Skeleton className="h-16 w-full rounded-xl" />
+              <Skeleton className="h-16 w-full rounded-xl" />
+            </div>
+          ) : isFavoritesError ? (
+            <ErrorBanner
+              error={favoritesError}
+              onRetry={() => {
+                void refetchFavorites();
+              }}
+            />
+          ) : favorites.length === 0 ? (
+            <EmptyState
+              icon={<Star className="h-5 w-5 text-status-warn" aria-hidden="true" />}
+              title="Chưa có trạm yêu thích nào"
+              description="Bấm biểu tượng ngôi sao trên bất kỳ trạm sạc nào trên bản đồ để lưu lại xem nhanh."
+              className="py-6"
+            />
+          ) : (
+            <ul className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+              {favorites.map((item) => (
+                <li
+                  key={item.stationId}
+                  className="flex items-center justify-between gap-2.5 rounded-xl border border-border bg-canvas px-3 py-2.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleOpenFavoriteStation(item.stationId)}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer group"
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-status-warn-bg text-status-warn">
+                      <Star className="h-4 w-4 fill-current" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-ink-primary truncate group-hover:text-brand">
+                        {item.note || `Trạm sạc ${item.stationId.slice(0, 8)}`}
+                      </p>
+                      <p className="text-[11px] text-ink-muted tabular-nums">
+                        Đã lưu lúc {formatDateTime(item.createdAt)}
+                      </p>
+                    </div>
+                    <ArrowUpRight
+                      className="h-4 w-4 shrink-0 text-ink-muted group-hover:text-brand"
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isToggling(item.stationId)}
+                    onClick={() => void removeFavorite(item.stationId, item.note ?? undefined)}
+                    aria-label="Xóa khỏi trạm yêu thích"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-status-danger-bg hover:text-status-danger cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'security' && (
         <div className="space-y-4">
           <form onSubmit={(event) => void handleChangePassword(event)} className="space-y-3">
             <Input

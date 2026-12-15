@@ -37,7 +37,7 @@ export function Select({
   return (
     <div className={cn('flex flex-col gap-1.5', containerClassName)}>
       {label && (
-        <label htmlFor={selectId} className="text-xs font-medium text-ink-secondary">
+        <label htmlFor={selectId} className="ev-label">
           {label}
         </label>
       )}
@@ -49,7 +49,7 @@ export function Select({
           aria-invalid={Boolean(error)}
           className={cn(
             'w-full appearance-none min-h-11 lg:min-h-10 rounded-xl border bg-surface pl-3 pr-9 text-ink-primary',
-            'text-base lg:text-sm transition-colors cursor-pointer',
+            'text-[13.5px] lg:text-sm transition-colors cursor-pointer',
             'focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand',
             error
               ? 'border-status-danger focus:ring-status-danger/25 focus:border-status-danger'

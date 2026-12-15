@@ -12,7 +12,11 @@ import {
   registerUser,
   updateCurrentUserProfile,
 } from '@/features/auth/api/authApi';
-import { AUTH_ME_QUERY_KEY, AuthContext } from '@/features/auth/context/authContext';
+import {
+  AUTH_FAVORITES_QUERY_KEY,
+  AUTH_ME_QUERY_KEY,
+  AuthContext,
+} from '@/features/auth/context/authContext';
 import type { AuthModalTab, OpenAuthModalOptions } from '@/features/auth/context/authContext';
 import type {
   AuthResponse,
@@ -61,6 +65,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setIsProfileModalOpen(false);
     clearStoredAuthSession();
     queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
+    queryClient.removeQueries({ queryKey: AUTH_FAVORITES_QUERY_KEY });
   }, [queryClient]);
 
   const applyAuthResponse = useCallback(

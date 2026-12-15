@@ -29,9 +29,9 @@ export function EmptyState({
         {icon ?? <Inbox className="h-6 w-6" aria-hidden="true" />}
       </div>
 
-      <h3 className="text-sm font-semibold text-ink-primary">{title}</h3>
+      <h3 className="ev-title-card">{title}</h3>
 
-      {description && <p className="mt-1 max-w-sm text-xs text-ink-secondary">{description}</p>}
+      {description && <p className="mt-1 max-w-sm ev-meta">{description}</p>}
 
       {action && <div className="mt-4">{action}</div>}
     </div>

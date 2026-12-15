@@ -62,9 +62,10 @@ describe('stationQueryParams', () => {
       openNow: true,
       includeUnknownOpeningHours: true,
       hasPrice: true,
+      favoritesOnly: true,
     };
 
-    expect(countActiveStationFilters(active)).toBe(5);
+    expect(countActiveStationFilters(active)).toBe(6);
     expect(filterStateToQueryParams(active)).toEqual({
       serviceTypes: ['CAR_CHARGING'],
       currentTypes: ['DC'],

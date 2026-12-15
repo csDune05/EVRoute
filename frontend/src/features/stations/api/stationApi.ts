@@ -2,6 +2,8 @@ import { buildStationQueryParams } from '@/features/stations/api/stationQueryPar
 import type {
   NearbyStationResponse,
   NearbyStationsQueryParams,
+  StationAvailability,
+  StationDetail,
   StationMapPinResponse,
   StationMapPinsQueryParams,
   StationSearchQueryParams,
@@ -56,6 +58,30 @@ export async function fetchNearbyStations(
       params: query,
       signal,
     },
+  );
+
+  return response.data;
+}
+
+export async function fetchStationDetail(
+  stationId: string,
+  signal?: AbortSignal,
+): Promise<StationDetail> {
+  const response = await httpClient.get<StationDetail>(
+    `${API_PREFIX.CHARGING}/stations/${encodeURIComponent(stationId)}`,
+    { signal },
+  );
+
+  return response.data;
+}
+
+export async function fetchStationAvailability(
+  stationId: string,
+  signal?: AbortSignal,
+): Promise<StationAvailability> {
+  const response = await httpClient.get<StationAvailability>(
+    `${API_PREFIX.CHARGING}/stations/${encodeURIComponent(stationId)}/availability`,
+    { signal },
   );
 
   return response.data;

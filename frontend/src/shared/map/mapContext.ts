@@ -3,6 +3,15 @@ import { createContext, useContext } from 'react';
 
 import type { GeoPoint } from '@/shared/types/common.types';
 
+export interface FlyToPointOptions {
+  zoom?: number;
+  /**
+   * Pixel offset applied to the map center (e.g. positive offsetY shifts the
+   * map center downward so the target pin appears clearly in the upper visible area).
+   */
+  offsetY?: number;
+}
+
 export interface MapStateContextValue {
   mapInstance: LeafletMap | null;
   setMapInstance: (map: LeafletMap | null) => void;
@@ -17,7 +26,7 @@ export interface MapStateContextValue {
   setIsNearbySheetOpen: (open: boolean) => void;
   isRoutingMode: boolean;
   setIsRoutingMode: (active: boolean) => void;
-  flyToPoint: (point: GeoPoint, zoom?: number) => void;
+  flyToPoint: (point: GeoPoint, zoomOrOptions?: number | FlyToPointOptions) => void;
 }
 
 export const MapStateContext = createContext<MapStateContextValue | null>(null);

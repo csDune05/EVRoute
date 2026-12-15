@@ -11,6 +11,7 @@ import type {
 export type AuthModalTab = 'login' | 'register';
 
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
+export const AUTH_FAVORITES_QUERY_KEY = ['auth', 'favorites'] as const;
 
 export interface OpenAuthModalOptions {
   tab?: AuthModalTab;

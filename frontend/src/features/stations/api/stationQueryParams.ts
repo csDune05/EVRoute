@@ -13,6 +13,7 @@ export const EMPTY_STATION_FILTERS: StationFilterState = {
   openNow: false,
   includeUnknownOpeningHours: false,
   hasPrice: false,
+  favoritesOnly: false,
 };
 
 export function filterStateToQueryParams(filters: StationFilterState): StationBaseFilterParams {
@@ -43,6 +44,7 @@ export function countActiveStationFilters(filters: StationFilterState): number {
   if (filters.minPowerKw !== null) count += 1;
   if (filters.openNow) count += 1;
   if (filters.hasPrice) count += 1;
+  if (filters.favoritesOnly) count += 1;
 
   return count;
 }

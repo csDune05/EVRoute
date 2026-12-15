@@ -20,9 +20,7 @@ export function PriceDisplay({
   return (
     <span
       className={cn(
-        isKnown
-          ? 'font-mono font-semibold tabular-nums text-ink-primary'
-          : 'text-ink-muted italic font-normal',
+        isKnown ? 'ev-metric' : 'ev-meta ev-empty-value',
         className,
       )}
     >

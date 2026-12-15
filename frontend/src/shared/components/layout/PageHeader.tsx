@@ -18,8 +18,8 @@ export function PageHeader({ title, subtitle, actions, className }: PageHeaderPr
       )}
     >
       <div className="min-w-0">
-        <h1 className="text-lg font-bold tracking-tight text-ink-primary truncate">{title}</h1>
-        {subtitle && <p className="text-xs text-ink-secondary mt-0.5">{subtitle}</p>}
+        <h1 className="ev-title-page truncate">{title}</h1>
+        {subtitle && <p className="ev-meta mt-0.5 line-clamp-2">{subtitle}</p>}
       </div>
 
       {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}

@@ -49,3 +49,13 @@ export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
 }
+
+export interface SaveFavoriteStationRequest {
+  note?: string | null;
+}
+
+export interface FavoriteStationResponse {
+  stationId: string;
+  note: string | null;
+  createdAt: string;
+}

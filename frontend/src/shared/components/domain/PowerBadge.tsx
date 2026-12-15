@@ -39,7 +39,9 @@ export function PowerBadge({
       icon={<Zap className="h-3 w-3" aria-hidden="true" />}
       className={className}
     >
-      <span className="font-mono tabular-nums">{hasPower ? `${prefix}${formatted}` : formatted}</span>
+      <span className={hasPower ? 'tabular-nums font-semibold' : 'ev-empty-value'}>
+        {hasPower ? `${prefix}${formatted}` : formatted}
+      </span>
     </Badge>
   );
 }

@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { useAuth } from '@/features/auth';
 import { EMPTY_STATION_FILTERS } from '@/features/stations/api/stationQueryParams';
 import {
   useAdministrativeAreas,
@@ -11,6 +12,7 @@ import type { StationFilterState } from '@/features/stations/types/station.types
 import { Button, ErrorBanner, Input, Modal, Skeleton, Switch } from '@/shared/components/ui';
 import { ChargingCurrentType, StationServiceType } from '@/shared/constants/evEnums';
 import { CURRENT_TYPE_LABELS, SERVICE_TYPE_LABELS } from '@/shared/constants/labels';
+import { useToast } from '@/shared/hooks/toastContext';
 import { cn } from '@/shared/lib/cn';
 
 export interface StationFilterModalProps {
@@ -63,6 +65,8 @@ function StationFilterModalContent({
   onApply,
   onClose,
 }: StationFilterModalContentProps) {
+  const { isAuthenticated, openAuthModal } = useAuth();
+  const { pushToast } = useToast();
   const [draft, setDraft] = useState<StationFilterState>(filters);
   const [operatorSearch, setOperatorSearch] = useState('');
 
@@ -316,6 +320,29 @@ function StationFilterModalContent({
             checked={draft.hasPrice}
             onChange={(checked) => setDraft((prev) => ({ ...prev, hasPrice: checked }))}
             label="Chỉ hiển thị trạm có bảng giá tham khảo"
+          />
+
+          <Switch
+            checked={isAuthenticated && draft.favoritesOnly}
+            onChange={(checked) => {
+              if (checked && !isAuthenticated) {
+                pushToast({
+                  title: 'Cần tài khoản để lọc trạm yêu thích',
+                  description: 'Vui lòng đăng nhập để xem và lọc các trạm bạn đã lưu.',
+                  tone: 'warn',
+                });
+                openAuthModal({
+                  tab: 'login',
+                  promptMessage: 'Đăng nhập để lọc danh sách trạm sạc yêu thích của bạn.',
+                });
+
+                return;
+              }
+
+              setDraft((prev) => ({ ...prev, favoritesOnly: checked }));
+            }}
+            label="Chỉ hiển thị trạm yêu thích"
+            description="Lọc các trạm bạn đã đánh dấu ngôi sao trong tài khoản"
           />
         </section>
       </div>
