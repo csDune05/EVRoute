@@ -210,7 +210,8 @@ export function StationDetailPage() {
                         ? detail.operators.map((op) => op.name).join(', ')
                         : null
                     }
-                    className="h-48 sm:h-60"
+                    previewable
+                    className="h-48 sm:h-60 w-full"
                   />
 
                   <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">

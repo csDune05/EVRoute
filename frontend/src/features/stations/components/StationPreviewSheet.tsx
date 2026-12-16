@@ -132,6 +132,7 @@ export function StationPreviewSheet({
             stationName={stationName}
             category={pinCategory}
             compact
+            previewable
             className="h-[72px] w-[72px] shrink-0 rounded-xl"
           />
 

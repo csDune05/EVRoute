@@ -16,6 +16,7 @@ export const API_PREFIX = {
   CHARGING: '/charging-infrastructure/api/v1',
   ROUTING: '/routing/api/v1',
   IAM: '/iam/api/v1',
+  ASSISTANT: '/assistant/api/v1',
 } as const;
 
 const AUTH_REFRESH_EXCLUDED_PATHS = [

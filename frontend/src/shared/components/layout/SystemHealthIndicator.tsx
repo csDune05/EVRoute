@@ -19,9 +19,16 @@ export function SystemHealthIndicator({ compact = false, className }: SystemHeal
     staleTime: 30_000,
   });
 
-  const allOk = Boolean(data?.gatewayOk && data?.chargingOk && data?.routingOk && data?.iamOk);
+  const allOk = Boolean(
+    data?.gatewayOk &&
+      data?.chargingOk &&
+      data?.routingOk &&
+      data?.iamOk &&
+      data?.assistantOk,
+  );
   const partialOk = Boolean(
-    data?.gatewayOk && (!data?.chargingOk || !data?.routingOk || !data?.iamOk),
+    data?.gatewayOk &&
+      (!data?.chargingOk || !data?.routingOk || !data?.iamOk || !data?.assistantOk),
   );
 
   let tone: BadgeTone = 'unknown';
@@ -46,7 +53,7 @@ export function SystemHealthIndicator({ compact = false, className }: SystemHeal
       onClick={() => {
         void refetch();
       }}
-      title="Nhấn để kiểm tra lại trạng thái Gateway, Charging, Routing và IAM"
+      title="Nhấn để kiểm tra lại trạng thái Gateway, Charging, Routing, IAM và EVRoute AI"
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30',
         className,

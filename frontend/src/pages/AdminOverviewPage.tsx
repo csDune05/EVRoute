@@ -64,6 +64,12 @@ export function AdminOverviewPage() {
           description: 'Đăng nhập, làm mới phiên, hồ sơ người dùng và phân quyền',
           ok: data.iamOk,
         },
+        {
+          key: 'assistant',
+          name: 'Trợ lý thông minh EVRoute AI',
+          description: 'Hỏi đáp đa nhà cung cấp LLM, gọi công cụ thật & đồng bộ bản đồ',
+          ok: data.assistantOk,
+        },
       ]
     : [];
 
@@ -76,13 +82,17 @@ export function AdminOverviewPage() {
     ]);
     const snapshot = healthResult.data;
     const allOk = Boolean(
-      snapshot?.gatewayOk && snapshot?.chargingOk && snapshot?.routingOk && snapshot?.iamOk,
+      snapshot?.gatewayOk &&
+        snapshot?.chargingOk &&
+        snapshot?.routingOk &&
+        snapshot?.iamOk &&
+        snapshot?.assistantOk,
     );
 
     pushToast({
       title: allOk ? 'Toàn bộ dịch vụ hoạt động ổn định' : 'Phát hiện dịch vụ chưa phản hồi',
       description: allOk
-        ? 'Cả 4 dịch vụ hệ thống đều sẵn sàng tiếp nhận yêu cầu.'
+        ? 'Cả 5 dịch vụ hệ thống đều sẵn sàng tiếp nhận yêu cầu.'
         : 'Vui lòng kiểm tra các dịch vụ đang báo trạng thái gián đoạn bên dưới.',
       tone: allOk ? 'ok' : 'warn',
     });
@@ -195,7 +205,7 @@ export function AdminOverviewPage() {
         </Card>
       </div>
 
-      {/* Bảng kiểm tra kết nối 4 dịch vụ */}
+      {/* Bảng kiểm tra kết nối 5 dịch vụ */}
       <Card className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -203,7 +213,7 @@ export function AdminOverviewPage() {
               <Server className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h2 className="ev-title-section">Trạng thái kết nối 4 dịch vụ</h2>
+              <h2 className="ev-title-section">Trạng thái kết nối 5 dịch vụ</h2>
               <p className="ev-caption">Cập nhật lần cuối: {formatDateTime(data?.checkedAt)}</p>
             </div>
           </div>

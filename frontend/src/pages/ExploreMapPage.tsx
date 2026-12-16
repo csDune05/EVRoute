@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { AssistantDrawer, AssistantFloatingTrigger } from '@/features/assistant';
 import { useAuth, useFavoriteStations } from '@/features/auth';
 import { RoutingWorkspace } from '@/features/routing';
 import {
@@ -18,7 +19,12 @@ import { MAP_BOUNDS_DEBOUNCE_MS } from '@/shared/constants/hanoiMap';
 import { useMapState } from '@/shared/map';
 
 export function ExploreMapPage() {
-  const { isNearbySheetOpen, setIsNearbySheetOpen, isRoutingMode } = useMapState();
+  const {
+    isNearbySheetOpen,
+    setIsNearbySheetOpen,
+    isRoutingMode,
+    selectedStationId,
+  } = useMapState();
   const { isAuthenticated } = useAuth();
   const { favoriteIds } = useFavoriteStations();
 
@@ -26,6 +32,7 @@ export function ExploreMapPage() {
   const [activeBbox, setActiveBbox] = useState<string | null>(null);
   const [viewportBox, setViewportBox] = useState<GeoBoundingBox | null>(null);
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
 
   const bboxTimerRef = useRef<number | null>(null);
 
@@ -165,6 +172,20 @@ export function ExploreMapPage() {
           />
         </>
       )}
+
+      <AssistantFloatingTrigger
+        isOpen={isAssistantOpen}
+        isRoutingMode={isRoutingMode}
+        hideOnMobile={Boolean(selectedStationId) || isNearbySheetOpen}
+        onClick={() => setIsAssistantOpen(true)}
+      />
+
+      <AssistantDrawer
+        isOpen={isAssistantOpen}
+        activeBbox={activeBbox}
+        onApplyStationFilters={setFilters}
+        onClose={() => setIsAssistantOpen(false)}
+      />
     </div>
   );
 }

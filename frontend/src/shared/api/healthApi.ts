@@ -7,6 +7,7 @@ export interface SystemHealthSnapshot {
   chargingOk: boolean;
   routingOk: boolean;
   iamOk: boolean;
+  assistantOk: boolean;
   checkedAt: string;
 }
 
@@ -24,11 +25,12 @@ async function pingEndpoint(path: string, signal?: AbortSignal): Promise<boolean
 }
 
 export async function fetchSystemHealth(signal?: AbortSignal): Promise<SystemHealthSnapshot> {
-  const [gatewayOk, chargingOk, routingOk, iamOk] = await Promise.all([
+  const [gatewayOk, chargingOk, routingOk, iamOk, assistantOk] = await Promise.all([
     pingEndpoint('/health', signal),
     pingEndpoint(`${API_PREFIX.CHARGING}/health`, signal),
     pingEndpoint(`${API_PREFIX.ROUTING}/health`, signal),
     pingEndpoint(`${API_PREFIX.IAM}/health`, signal),
+    pingEndpoint(`${API_PREFIX.ASSISTANT}/health`, signal),
   ]);
 
   return {
@@ -36,6 +38,7 @@ export async function fetchSystemHealth(signal?: AbortSignal): Promise<SystemHea
     chargingOk,
     routingOk,
     iamOk,
+    assistantOk,
     checkedAt: new Date().toISOString(),
   };
 }

@@ -87,6 +87,14 @@ export function BestStationTab() {
   const [fitVersion, setFitVersion] = useState(() =>
     bestStationResult ? nextRouteFitVersion() : 0,
   );
+  const [prevBestResult, setPrevBestResult] = useState(bestStationResult);
+  if (bestStationResult !== prevBestResult) {
+    setPrevBestResult(bestStationResult);
+    if (bestStationResult) {
+      setIsCriteriaOpen(false);
+      setFitVersion(nextRouteFitVersion());
+    }
+  }
   const bestStationMutation = useBestStationRoute();
   const vehicleProfilesQuery = useVehicleProfiles(true);
 

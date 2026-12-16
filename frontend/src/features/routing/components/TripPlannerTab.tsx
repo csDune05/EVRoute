@@ -94,6 +94,14 @@ export function TripPlannerTab() {
   const [fitVersion, setFitVersion] = useState(() =>
     tripPlanResult ? nextRouteFitVersion() : 0,
   );
+  const [prevTripResult, setPrevTripResult] = useState(tripPlanResult);
+  if (tripPlanResult !== prevTripResult) {
+    setPrevTripResult(tripPlanResult);
+    if (tripPlanResult) {
+      setIsFormOpen(false);
+      setFitVersion(nextRouteFitVersion());
+    }
+  }
 
   const planTripMutation = usePlanEvTrip();
 
