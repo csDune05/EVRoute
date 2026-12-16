@@ -191,12 +191,13 @@ paths:
         và mức tiêu hao năng lượng (`consumptionKwhPer100Km`).
 
         Luồng xử lý:
-        1. Tính tuyến trực tiếp `origin → destination` và ước lượng năng lượng tiêu thụ.
-        2. Nếu `arrivalSocPercent >= minArrivalSocPercent`: trả về hành trình đi thẳng (`chargingRequired = false`).
-        3. Nếu không đủ pin đi thẳng: tìm tập trạm ứng viên nằm trong phạm vi pin còn lại và hành lang tuyến
-           (`corridorBufferMeters`), chấm điểm kết hợp **độ lệch tuyến (detour)** + **thời gian sạc ước tính**
-           + **tiêu chí người dùng (`ranking`)**, chèn tối đa `maxStops` điểm dừng và trả về đầy đủ các chặng (`legs`)
-           cùng chi tiết từng điểm dừng sạc (`chargingStops`).
+        1. Nếu yêu cầu truyền danh sách `viaStationIds`: tính chính xác từng chặng `origin → viaStation[1] → ... → destination`
+           bằng `pgRouting`, ước lượng tiêu hao năng lượng & thời gian sạc tại từng trạm, đồng thời đánh giá rõ
+           `feasible` (`true`/`false`) và `infeasibilityReason` (nếu pin tụt dưới `minArrivalSocPercent` hoặc hết pin
+           ở bất kỳ chặng nào) mà vẫn trả đủ hình học các chặng để hiển thị trên bản đồ.
+        2. Nếu không truyền `viaStationIds`: tính tuyến trực tiếp `origin → destination`; nếu đủ pin trả đi thẳng
+           (`chargingRequired = false`, `feasible = true`), ngược lại tự động tìm và chèn tối đa `maxStops` điểm dừng
+           tối ưu dọc hành lang tuyến (`corridorBufferMeters`).
       operationId: planEvTrip
       requestBody:
         required: true
@@ -220,6 +221,36 @@ paths:
           $ref: '#/components/responses/RouteNotFound'
         '422':
           $ref: '#/components/responses/UnprocessableTripPlan'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/routes/corridor-stations:
+    post:
+      tags: [Routing]
+      summary: Tìm các trạm sạc/đổi pin nằm dọc hành lang tuyến `origin → destination` kèm độ lệch thực tế (detour)
+      description: |
+        Tính tuyến cơ sở `origin → destination` trên đồ thị `pgRouting`, quét các trạm ứng viên nằm trong hành lang
+        PostGIS `ST_DWithin` (`corridorBufferMeters`), sau đó chạy `1-to-Many` (`origin → S`) và `Many-to-1`
+        (`S → destination`) bằng `pgr_dijkstra` để tính chính xác **độ lệch quãng đường (`detourDistanceMeters`)**
+        và **độ lệch thời gian (`detourDurationSeconds`)** cho từng trạm dọc đường.
+      operationId: findCorridorStations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorridorStationsRequest'
+      responses:
+        '200':
+          description: Danh sách trạm nằm dọc hành lang tuyến, sắp xếp theo độ lệch quãng đường tăng dần.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorridorStationsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/RouteNotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -944,6 +975,16 @@ components:
           $ref: '#/components/schemas/StationCandidateFilter'
         ranking:
           $ref: '#/components/schemas/StationRankingPreference'
+        viaStationIds:
+          type: array
+          maxItems: 5
+          description: |
+            Danh sách UUID các trạm trung gian người dùng muốn chủ động đi qua theo đúng thứ tự.
+            Khi được cung cấp, hệ thống tính tuyến thực `origin → viaStation[1] → ... → destination` và trả kèm
+            đánh giá khả thi pin (`feasible`, `infeasibilityReason`).
+          items:
+            type: string
+            format: uuid
 
     TripLeg:
       type: object
@@ -1047,6 +1088,7 @@ components:
       required:
         - vehicleProfile
         - routeObjective
+        - feasible
         - chargingRequired
         - totalDistanceMeters
         - totalDrivingSeconds
@@ -1063,6 +1105,13 @@ components:
           $ref: '#/components/schemas/VehicleProfileCode'
         routeObjective:
           $ref: '#/components/schemas/RouteObjective'
+        feasible:
+          type: boolean
+          description: Cho biết hành trình có khả thi về pin (đạt ngưỡng `minArrivalSocPercent` ở tất cả các chặng) hay không.
+        infeasibilityReason:
+          type: string
+          nullable: true
+          description: Lý do chi tiết bằng tiếng Việt khi `feasible = false`; bằng `null` khi hành trình khả thi.
         chargingRequired:
           type: boolean
         totalDistanceMeters:
@@ -1103,6 +1152,123 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PlannedChargingStop'
+        generatedAt:
+          type: string
+          format: date-time
+
+    CorridorStationsRequest:
+      type: object
+      required: [origin, destination, vehicleProfile]
+      properties:
+        origin:
+          $ref: '#/components/schemas/GeoPoint'
+        destination:
+          $ref: '#/components/schemas/GeoPoint'
+        vehicleProfile:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        routeObjective:
+          $ref: '#/components/schemas/RouteObjective'
+        corridorBufferMeters:
+          type: integer
+          minimum: 300
+          maximum: 15000
+          default: 2000
+          description: Độ rộng hành lang tìm kiếm tính từ tuyến cơ sở (mét).
+        maxDetourMeters:
+          type: integer
+          minimum: 100
+          maximum: 30000
+          nullable: true
+          description: Ngưỡng độ lệch quãng đường tối đa cho phép (tùy chọn).
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 8
+        includeBaseRouteGeometry:
+          type: boolean
+          default: false
+        filters:
+          $ref: '#/components/schemas/StationCandidateFilter'
+
+    CorridorStationOption:
+      type: object
+      required:
+        - rank
+        - station
+        - distanceFromOriginMeters
+        - durationFromOriginSeconds
+        - distanceToDestinationMeters
+        - durationToDestinationSeconds
+        - detourDistanceMeters
+        - detourDurationSeconds
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+        station:
+          $ref: '#/components/schemas/StationCandidateSnapshot'
+        distanceFromOriginMeters:
+          type: number
+          format: double
+          minimum: 0
+        durationFromOriginSeconds:
+          type: number
+          format: double
+          minimum: 0
+        distanceToDestinationMeters:
+          type: number
+          format: double
+          minimum: 0
+        durationToDestinationSeconds:
+          type: number
+          format: double
+          minimum: 0
+        detourDistanceMeters:
+          type: number
+          format: double
+          minimum: 0
+        detourDurationSeconds:
+          type: number
+          format: double
+          minimum: 0
+
+    CorridorStationsResponse:
+      type: object
+      required:
+        - vehicleProfile
+        - routeObjective
+        - originSnap
+        - destinationSnap
+        - baseRouteSummary
+        - corridorBufferMeters
+        - evaluatedCandidateCount
+        - stations
+        - generatedAt
+      properties:
+        vehicleProfile:
+          $ref: '#/components/schemas/VehicleProfileCode'
+        routeObjective:
+          $ref: '#/components/schemas/RouteObjective'
+        originSnap:
+          $ref: '#/components/schemas/SnappedPoint'
+        destinationSnap:
+          $ref: '#/components/schemas/SnappedPoint'
+        baseRouteSummary:
+          $ref: '#/components/schemas/RouteSummary'
+        baseRouteGeometry:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/GeoJsonLineString'
+        corridorBufferMeters:
+          type: integer
+        evaluatedCandidateCount:
+          type: integer
+          minimum: 0
+        stations:
+          type: array
+          items:
+            $ref: '#/components/schemas/CorridorStationOption'
         generatedAt:
           type: string
           format: date-time

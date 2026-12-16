@@ -194,6 +194,31 @@ public class PgRoutingRoadGraphQuery {
             GROUP BY r.end_vid
             """;
 
+    private static final String MANY_TO_ONE_COSTS_SQL = """
+            SELECT
+                r.start_vid AS source_node_id,
+                COUNT(*)::integer AS edge_count,
+                COALESCE(SUM(e.length_m), 0.0)::double precision AS total_distance_m,
+                COALESCE(SUM(
+                    CASE
+                        WHEN r.node = e.from_node_id THEN e.length_m / (ep.forward_speed_kmh::double precision / 3.6)
+                        ELSE e.length_m / (ep.backward_speed_kmh::double precision / 3.6)
+                    END
+                ), 0.0)::double precision AS total_duration_s
+            FROM pgr_dijkstra(
+                format(:subgraphTemplate, :vehicleProfileId, :minLon, :minLat, :maxLon, :maxLat, :srid),
+                ARRAY(SELECT jsonb_array_elements_text(CAST(:sourceNodeIdsJson AS jsonb))::bigint),
+                CAST(:endNodeId AS bigint),
+                true
+            ) r
+            JOIN routing.road_edge e ON e.edge_id = r.edge
+            JOIN routing.road_edge_profile ep
+              ON ep.road_edge_id = e.edge_id
+             AND ep.vehicle_profile_id = :vehicleProfileId
+            WHERE r.edge > 0
+            GROUP BY r.start_vid
+            """;
+
     private static final String ONE_TO_MANY_GEOMETRIES_SQL = """
             WITH route_edges AS (
                 SELECT
@@ -312,6 +337,59 @@ public class PgRoutingRoadGraphQuery {
             long targetNodeId = rs.getLong("target_node_id");
             results.put(targetNodeId, new NodeRouteCost(
                     targetNodeId,
+                    rs.getDouble("total_distance_m"),
+                    rs.getDouble("total_duration_s"),
+                    rs.getInt("edge_count")
+            ));
+        });
+
+        return results;
+    }
+
+    public Map<Long, NodeRouteCost> computeManyToOneCosts(
+            short vehicleProfileId,
+            Set<Long> sourceNodeIds,
+            long endNodeId,
+            RouteObjective objective,
+            BoundingBox searchBounds
+    ) {
+        if (sourceNodeIds == null || sourceNodeIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<Long, NodeRouteCost> results = new HashMap<>();
+        List<Long> remoteSources = new ArrayList<>(sourceNodeIds.size());
+
+        for (Long sourceNodeId : sourceNodeIds) {
+            if (sourceNodeId == null) {
+                continue;
+            }
+            if (sourceNodeId == endNodeId) {
+                results.put(endNodeId, new NodeRouteCost(endNodeId, 0.0, 0.0, 0));
+            } else {
+                remoteSources.add(sourceNodeId);
+            }
+        }
+
+        if (remoteSources.isEmpty()) {
+            return results;
+        }
+
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("subgraphTemplate", resolveSubgraphTemplate(objective))
+                .addValue("vehicleProfileId", vehicleProfileId)
+                .addValue("minLon", searchBounds.minLongitude())
+                .addValue("minLat", searchBounds.minLatitude())
+                .addValue("maxLon", searchBounds.maxLongitude())
+                .addValue("maxLat", searchBounds.maxLatitude())
+                .addValue("srid", GeoConstants.SRID_WGS84)
+                .addValue("sourceNodeIdsJson", objectMapper.writeValueAsString(remoteSources))
+                .addValue("endNodeId", endNodeId);
+
+        jdbcTemplate.query(MANY_TO_ONE_COSTS_SQL, params, rs -> {
+            long sourceNodeId = rs.getLong("source_node_id");
+            results.put(sourceNodeId, new NodeRouteCost(
+                    sourceNodeId,
                     rs.getDouble("total_distance_m"),
                     rs.getDouble("total_duration_s"),
                     rs.getInt("edge_count")

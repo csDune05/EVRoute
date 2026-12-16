@@ -2,14 +2,17 @@ package com.evroute.routing.presentation.rest.mapper;
 
 import com.evroute.routing.application.dto.ComputePointToPointRouteCommand;
 import com.evroute.routing.application.dto.FindBestStationRouteCommand;
+import com.evroute.routing.application.dto.FindCorridorStationsCommand;
 import com.evroute.routing.application.dto.PlanEvTripCommand;
 import com.evroute.routing.common.model.GeoPoint;
 import com.evroute.routing.domain.enums.RouteObjective;
 import com.evroute.routing.domain.model.entity.BestStationRouteResult;
+import com.evroute.routing.domain.model.entity.CorridorStationsResult;
 import com.evroute.routing.domain.model.entity.EvTripPlan;
 import com.evroute.routing.domain.model.entity.PlannedChargingStop;
 import com.evroute.routing.domain.model.entity.PointToPointRoute;
 import com.evroute.routing.domain.model.entity.TripLeg;
+import com.evroute.routing.domain.model.projection.CorridorStationOption;
 import com.evroute.routing.domain.model.projection.EvaluatedStationCandidate;
 import com.evroute.routing.domain.model.projection.RankedStationRoute;
 import com.evroute.routing.domain.model.projection.StationReadCandidate;
@@ -23,6 +26,7 @@ import com.evroute.routing.domain.model.valueobject.SnappedPoint;
 import com.evroute.routing.domain.model.valueobject.StationCandidateFilter;
 import com.evroute.routing.domain.model.valueobject.VehicleEnergyProfile;
 import com.evroute.routing.presentation.rest.dto.request.BestStationRouteRequest;
+import com.evroute.routing.presentation.rest.dto.request.CorridorStationsRequest;
 import com.evroute.routing.presentation.rest.dto.request.EvTripPlanRequest;
 import com.evroute.routing.presentation.rest.dto.request.GeoPointRequest;
 import com.evroute.routing.presentation.rest.dto.request.PointToPointRouteRequest;
@@ -31,6 +35,8 @@ import com.evroute.routing.presentation.rest.dto.request.StationCandidateFilterR
 import com.evroute.routing.presentation.rest.dto.request.StationRankingPreferenceRequest;
 import com.evroute.routing.presentation.rest.dto.request.VehicleEnergyProfileRequest;
 import com.evroute.routing.presentation.rest.dto.response.BestStationRouteResponse;
+import com.evroute.routing.presentation.rest.dto.response.CorridorStationOptionResponse;
+import com.evroute.routing.presentation.rest.dto.response.CorridorStationsResponse;
 import com.evroute.routing.presentation.rest.dto.response.CriterionScoreResponse;
 import com.evroute.routing.presentation.rest.dto.response.EvTripPlanResponse;
 import com.evroute.routing.presentation.rest.dto.response.GeoJsonLineStringResponse;
@@ -115,7 +121,31 @@ public class RouteRestMapper {
                 maxStops,
                 includeGeometry,
                 toStationCandidateFilter(request.stationFilters()),
-                toEffectiveRankingWeights(request.ranking())
+                toEffectiveRankingWeights(request.ranking()),
+                request.viaStationIds()
+        );
+    }
+
+    public FindCorridorStationsCommand toCorridorStationsCommand(CorridorStationsRequest request) {
+        RouteObjective objective = request.routeObjective() != null ? request.routeObjective() : RouteObjective.FASTEST;
+        int corridorBuffer = request.corridorBufferMeters() != null
+                ? request.corridorBufferMeters()
+                : FindCorridorStationsCommand.DEFAULT_CORRIDOR_BUFFER_METERS;
+        int limit = request.limit() != null
+                ? request.limit()
+                : FindCorridorStationsCommand.DEFAULT_LIMIT;
+        boolean includeBaseGeometry = Boolean.TRUE.equals(request.includeBaseRouteGeometry());
+
+        return new FindCorridorStationsCommand(
+                toGeoPoint(request.origin()),
+                toGeoPoint(request.destination()),
+                request.vehicleProfile(),
+                objective,
+                corridorBuffer,
+                request.maxDetourMeters(),
+                limit,
+                includeBaseGeometry,
+                toStationCandidateFilter(request.filters())
         );
     }
 
@@ -196,6 +226,8 @@ public class RouteRestMapper {
         return new EvTripPlanResponse(
                 plan.vehicleProfile(),
                 plan.routeObjective(),
+                plan.feasible(),
+                plan.infeasibilityReason(),
                 plan.chargingRequired(),
                 roundOneDecimal(plan.totalDistanceMeters()),
                 roundOneDecimal(plan.totalDrivingSeconds()),
@@ -207,6 +239,34 @@ public class RouteRestMapper {
                 plan.legs().stream().map(this::toTripLegResponse).toList(),
                 plan.chargingStops().stream().map(this::toPlannedChargingStopResponse).toList(),
                 plan.generatedAt()
+        );
+    }
+
+    public CorridorStationsResponse toCorridorStationsResponse(CorridorStationsResult result) {
+        return new CorridorStationsResponse(
+                result.vehicleProfile(),
+                result.routeObjective(),
+                toSnappedPointResponse(result.originSnap()),
+                toSnappedPointResponse(result.destinationSnap()),
+                toRouteSummaryResponse(result.baseRouteSummary()),
+                toGeoJsonLineStringResponse(result.baseRouteGeometry()),
+                result.corridorBufferMeters(),
+                result.evaluatedCandidateCount(),
+                result.stations().stream().map(this::toCorridorStationOptionResponse).toList(),
+                result.generatedAt()
+        );
+    }
+
+    public CorridorStationOptionResponse toCorridorStationOptionResponse(CorridorStationOption option) {
+        return new CorridorStationOptionResponse(
+                option.rank(),
+                toStationCandidateSnapshotResponse(option.evaluatedCandidate()),
+                roundOneDecimal(option.distanceFromOriginMeters()),
+                roundOneDecimal(option.durationFromOriginSeconds()),
+                roundOneDecimal(option.distanceToDestinationMeters()),
+                roundOneDecimal(option.durationToDestinationSeconds()),
+                roundOneDecimal(option.detourDistanceMeters()),
+                roundOneDecimal(option.detourDurationSeconds())
         );
     }
 

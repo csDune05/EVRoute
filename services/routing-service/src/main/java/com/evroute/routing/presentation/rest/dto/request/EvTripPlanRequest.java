@@ -7,6 +7,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.util.List;
+import java.util.UUID;
 
 @Schema(description = "Yêu cầu lập kế hoạch hành trình EV có tính pin và điểm dừng sạc dọc tuyến")
 public record EvTripPlanRequest(
@@ -51,6 +55,10 @@ public record EvTripPlanRequest(
 
         @Valid
         @Schema(description = "Tùy chọn trọng số chấm điểm khi chọn trạm dừng sạc")
-        StationRankingPreferenceRequest ranking
+        StationRankingPreferenceRequest ranking,
+
+        @Size(max = 5, message = "viaStationIds tối đa 5 trạm trung gian")
+        @Schema(description = "Danh sách UUID các trạm trung gian muốn chủ động đi qua theo đúng thứ tự (tùy chọn)")
+        List<UUID> viaStationIds
 ) {
 }

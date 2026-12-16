@@ -195,6 +195,74 @@ public class StationReadModelCandidateQuery {
             LIMIT :maxCandidates
             """;
 
+    private static final String FIND_BY_IDS_CAR = """
+            SELECT
+                station_id,
+                name,
+                address,
+                latitude,
+                longitude,
+                status,
+                timezone,
+                service_types,
+                connector_type_codes,
+                current_types,
+                maximum_power_kw,
+                opening_hours_known,
+                opening_periods_json::text AS opening_periods_json,
+                services_json::text AS services_json,
+                car_node_id AS target_node_id,
+                car_snap_distance_m AS snap_distance_m,
+                overall_availability_state,
+                total_operational_ports,
+                total_available_ports,
+                total_operational_swap_slots,
+                total_ready_batteries,
+                availability_observed_at
+            FROM routing.station_read_model
+            WHERE profile_synced = true
+              AND status = 'ACTIVE'
+              AND geom IS NOT NULL
+              AND car_node_id IS NOT NULL
+              AND station_id = ANY(
+                  ARRAY(SELECT jsonb_array_elements_text(CAST(:stationIdsJson AS jsonb))::uuid)
+              )
+            """;
+
+    private static final String FIND_BY_IDS_MOTORCYCLE = """
+            SELECT
+                station_id,
+                name,
+                address,
+                latitude,
+                longitude,
+                status,
+                timezone,
+                service_types,
+                connector_type_codes,
+                current_types,
+                maximum_power_kw,
+                opening_hours_known,
+                opening_periods_json::text AS opening_periods_json,
+                services_json::text AS services_json,
+                motorcycle_node_id AS target_node_id,
+                motorcycle_snap_distance_m AS snap_distance_m,
+                overall_availability_state,
+                total_operational_ports,
+                total_available_ports,
+                total_operational_swap_slots,
+                total_ready_batteries,
+                availability_observed_at
+            FROM routing.station_read_model
+            WHERE profile_synced = true
+              AND status = 'ACTIVE'
+              AND geom IS NOT NULL
+              AND motorcycle_node_id IS NOT NULL
+              AND station_id = ANY(
+                  ARRAY(SELECT jsonb_array_elements_text(CAST(:stationIdsJson AS jsonb))::uuid)
+              )
+            """;
+
     private static final int MAX_CORRIDOR_WKT_VERTICES = 80;
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
@@ -248,6 +316,22 @@ public class StationReadModelCandidateQuery {
         sql.append(CORRIDOR_ORDER_AND_LIMIT);
 
         return jdbcTemplate.query(sql.toString(), params, this::mapRow);
+    }
+
+    public List<StationReadCandidate> findByIds(
+            List<UUID> stationIds,
+            VehicleProfileCode vehicleProfile
+    ) {
+        if (stationIds == null || stationIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<String> idStrings = stationIds.stream().map(UUID::toString).toList();
+        String sql = vehicleProfile == VehicleProfileCode.MOTORCYCLE ? FIND_BY_IDS_MOTORCYCLE : FIND_BY_IDS_CAR;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("stationIdsJson", objectMapper.writeValueAsString(idStrings));
+
+        return jdbcTemplate.query(sql, params, this::mapRow);
     }
 
     private void appendFilterClauses(

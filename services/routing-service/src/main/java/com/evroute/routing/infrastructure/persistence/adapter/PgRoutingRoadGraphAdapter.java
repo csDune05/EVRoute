@@ -70,6 +70,23 @@ public class PgRoutingRoadGraphAdapter implements RoadGraphPort {
     }
 
     @Override
+    public Map<Long, NodeRouteCost> computeManyToOneCosts(
+            short vehicleProfileId,
+            Set<Long> sourceNodeIds,
+            long endNodeId,
+            RouteObjective objective,
+            BoundingBox searchBounds
+    ) {
+        return roadGraphQuery.computeManyToOneCosts(
+                vehicleProfileId,
+                sourceNodeIds,
+                endNodeId,
+                objective,
+                searchBounds
+        );
+    }
+
+    @Override
     public Map<Long, GeoLineString> computeOneToManyGeometries(
             short vehicleProfileId,
             long startNodeId,

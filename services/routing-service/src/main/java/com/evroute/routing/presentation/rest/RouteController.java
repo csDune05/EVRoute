@@ -1,12 +1,15 @@
 package com.evroute.routing.presentation.rest;
 
 import com.evroute.routing.application.usecase.ComputePointToPointRouteUseCase;
+import com.evroute.routing.application.usecase.FindCorridorStationsUseCase;
 import com.evroute.routing.application.usecase.FindRouteToBestStationUseCase;
 import com.evroute.routing.application.usecase.PlanEvTripUseCase;
 import com.evroute.routing.presentation.rest.dto.request.BestStationRouteRequest;
+import com.evroute.routing.presentation.rest.dto.request.CorridorStationsRequest;
 import com.evroute.routing.presentation.rest.dto.request.EvTripPlanRequest;
 import com.evroute.routing.presentation.rest.dto.request.PointToPointRouteRequest;
 import com.evroute.routing.presentation.rest.dto.response.BestStationRouteResponse;
+import com.evroute.routing.presentation.rest.dto.response.CorridorStationsResponse;
 import com.evroute.routing.presentation.rest.dto.response.EvTripPlanResponse;
 import com.evroute.routing.presentation.rest.dto.response.PointToPointRouteResponse;
 import com.evroute.routing.presentation.rest.dto.response.ProblemDetailsResponse;
@@ -36,6 +39,7 @@ public class RouteController {
     private final ComputePointToPointRouteUseCase computePointToPointRouteUseCase;
     private final FindRouteToBestStationUseCase findRouteToBestStationUseCase;
     private final PlanEvTripUseCase planEvTripUseCase;
+    private final FindCorridorStationsUseCase findCorridorStationsUseCase;
     private final RouteRestMapper routeRestMapper;
 
     @Operation(
@@ -165,6 +169,48 @@ public class RouteController {
     public EvTripPlanResponse planEvTrip(@Valid @RequestBody EvTripPlanRequest request) {
         return routeRestMapper.toEvTripPlanResponse(
                 planEvTripUseCase.execute(routeRestMapper.toPlanEvTripCommand(request))
+        );
+    }
+
+    @Operation(
+            summary = "Tìm các trạm sạc/đổi pin dọc hành lang tuyến kèm độ lệch thực tế",
+            description = "Tính tuyến cơ sở `origin → destination`, quét các trạm trong hành lang PostGIS "
+                    + "(`corridorBufferMeters`) và dùng `1-to-Many` + `Many-to-1 pgr_dijkstra` tính độ lệch "
+                    + "quãng đường (`detourDistanceMeters`) và thời gian (`detourDurationSeconds`) thực tế."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Danh sách trạm dọc hành lang tuyến sắp xếp theo độ lệch tăng dần."),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Tham số hoặc tọa độ không hợp lệ.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Không tìm thấy tuyến cơ sở giữa điểm đi và điểm đến.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "500",
+                    description = "Lỗi hệ thống ngoài dự kiến.",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ProblemDetailsResponse.class)
+                    )
+            )
+    })
+    @PostMapping("/corridor-stations")
+    public CorridorStationsResponse findCorridorStations(
+            @Valid @RequestBody CorridorStationsRequest request
+    ) {
+        return routeRestMapper.toCorridorStationsResponse(
+                findCorridorStationsUseCase.execute(routeRestMapper.toCorridorStationsCommand(request))
         );
     }
 }

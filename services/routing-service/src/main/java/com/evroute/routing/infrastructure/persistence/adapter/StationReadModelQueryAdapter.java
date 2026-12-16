@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -50,5 +51,13 @@ public class StationReadModelQueryAdapter implements StationReadModelQueryPort {
                 filter,
                 maxCandidates
         );
+    }
+
+    @Override
+    public List<StationReadCandidate> findByIds(
+            List<UUID> stationIds,
+            VehicleProfileCode vehicleProfile
+    ) {
+        return candidateQuery.findByIds(stationIds, vehicleProfile);
     }
 }

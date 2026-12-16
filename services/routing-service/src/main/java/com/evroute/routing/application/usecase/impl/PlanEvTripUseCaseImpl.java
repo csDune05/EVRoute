@@ -9,6 +9,7 @@ import com.evroute.routing.domain.enums.AvailabilityFreshness;
 import com.evroute.routing.domain.enums.AvailabilityState;
 import com.evroute.routing.domain.enums.OpeningStatus;
 import com.evroute.routing.domain.enums.RouteObjective;
+import com.evroute.routing.domain.enums.StationServiceType;
 import com.evroute.routing.domain.error.RouteErrorCode;
 import com.evroute.routing.domain.model.entity.EvTripPlan;
 import com.evroute.routing.domain.model.entity.PlannedChargingStop;
@@ -18,6 +19,7 @@ import com.evroute.routing.domain.model.projection.ComputedPath;
 import com.evroute.routing.domain.model.projection.EvaluatedStationCandidate;
 import com.evroute.routing.domain.model.projection.NodeRouteCost;
 import com.evroute.routing.domain.model.projection.StationReadCandidate;
+import com.evroute.routing.domain.model.valueobject.ChargingEstimate;
 import com.evroute.routing.domain.model.valueobject.GeoLineString;
 import com.evroute.routing.domain.model.valueobject.ResolvedEffectivePrice;
 import com.evroute.routing.domain.model.valueobject.RouteSummary;
@@ -38,9 +40,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -85,8 +89,19 @@ public class PlanEvTripUseCaseImpl implements PlanEvTripUseCase {
                 originSnap.snappedLocation(),
                 destinationSnap.snappedLocation(),
                 command.routeObjective(),
-                true
+                command.viaStationIds().isEmpty()
         );
+
+        if (!command.viaStationIds().isEmpty()) {
+            return planTripViaRequestedStations(
+                    command,
+                    profile.id(),
+                    originSnap,
+                    destinationSnap,
+                    directPath,
+                    now
+            );
+        }
 
         VehicleEnergyProfile energy = command.vehicleEnergy();
         double directDistance = directPath.summary().distanceMeters();
@@ -135,6 +150,258 @@ public class PlanEvTripUseCaseImpl implements PlanEvTripUseCase {
                 directPath,
                 now
         );
+    }
+
+    private EvTripPlan planTripViaRequestedStations(
+            PlanEvTripCommand command,
+            short vehicleProfileId,
+            SnappedPoint originSnap,
+            SnappedPoint destinationSnap,
+            ComputedPath directPath,
+            Instant now
+    ) {
+        List<StationReadCandidate> fetchedStations = stationReadModelQueryPort.findByIds(
+                command.viaStationIds(),
+                command.vehicleProfile()
+        );
+
+        Map<UUID, StationReadCandidate> stationById = new HashMap<>(fetchedStations.size());
+        for (StationReadCandidate candidate : fetchedStations) {
+            stationById.put(candidate.stationId(), candidate);
+        }
+
+        List<PreEvaluatedStation> orderedViaStations = new ArrayList<>(command.viaStationIds().size());
+        for (UUID requestedId : command.viaStationIds()) {
+            StationReadCandidate candidate = stationById.get(requestedId);
+            if (candidate == null) {
+                throw new DomainException(
+                        RouteErrorCode.NO_SUITABLE_STATION_FOUND,
+                        "Không tìm thấy trạm trung gian " + requestedId
+                                + " hoặc trạm chưa có nút định tuyến cho phương tiện "
+                                + command.vehicleProfile() + "."
+                );
+            }
+            orderedViaStations.add(evaluateStationSnapshot(candidate, command, now));
+        }
+
+        VehicleEnergyProfile energy = command.vehicleEnergy();
+        long currentNodeId = originSnap.nodeId();
+        GeoPoint currentLocation = originSnap.snappedLocation();
+        String currentLabel = ORIGIN_LABEL;
+        double currentSoc = energy.currentSocPercent();
+
+        List<TripLeg> legs = new ArrayList<>(orderedViaStations.size() + 1);
+        List<PlannedChargingStop> chargingStops = new ArrayList<>(orderedViaStations.size());
+        boolean feasible = true;
+        String infeasibilityReason = null;
+
+        for (PreEvaluatedStation viaStation : orderedViaStations) {
+            StationReadCandidate chosen = viaStation.candidate();
+            ComputedPath legPath = computePathOrThrow(
+                    vehicleProfileId,
+                    currentNodeId,
+                    chosen.targetNodeId(),
+                    currentLocation,
+                    chosen.location(),
+                    command.routeObjective(),
+                    command.includeGeometry()
+            );
+
+            double legDistance = legPath.summary().distanceMeters();
+            double legEnergy = energyEstimator.estimateEnergyKwh(legDistance, energy);
+            double rawArrivalSoc = energyEstimator.rawSocPercentAfterDistance(currentSoc, legDistance, energy);
+            double arrivalSoc = Math.max(0.0, rawArrivalSoc);
+
+            if (feasible) {
+                if (rawArrivalSoc <= 0.0) {
+                    feasible = false;
+                    infeasibilityReason = String.format(
+                            Locale.ROOT,
+                            "Không đủ pin để di chuyển tới trạm %s (ước tính hết pin trước khi đến trạm).",
+                            chosen.name()
+                    );
+                } else if (arrivalSoc < energy.minArrivalSocPercent()) {
+                    feasible = false;
+                    infeasibilityReason = String.format(
+                            Locale.ROOT,
+                            "Pin khi tới trạm %s dự kiến chỉ còn %.1f%%, thấp hơn ngưỡng an toàn tối thiểu %.1f%%.",
+                            chosen.name(),
+                            arrivalSoc,
+                            energy.minArrivalSocPercent()
+                    );
+                }
+            }
+
+            double departureSoc = Math.max(arrivalSoc, energy.targetChargeSocPercent());
+            ChargingEstimate chargingEstimate = energyEstimator.estimateChargingSession(
+                    arrivalSoc,
+                    departureSoc,
+                    chosen.maximumPowerKw(),
+                    isBatterySwapOnly(chosen),
+                    energy
+            );
+
+            legs.add(new TripLeg(
+                    legs.size() + 1,
+                    currentLabel,
+                    chosen.name(),
+                    legDistance,
+                    legPath.summary().durationSeconds(),
+                    legEnergy,
+                    currentSoc,
+                    arrivalSoc,
+                    command.includeGeometry() ? legPath.geometry() : null
+            ));
+
+            EvaluatedStationCandidate evaluatedStop = new EvaluatedStationCandidate(
+                    chosen,
+                    viaStation.openingStatus(),
+                    viaStation.effectivePrice(),
+                    viaStation.availabilityState(),
+                    viaStation.availabilityFreshness(),
+                    legPath.summary()
+            );
+
+            chargingStops.add(new PlannedChargingStop(
+                    chargingStops.size() + 1,
+                    evaluatedStop,
+                    arrivalSoc,
+                    departureSoc,
+                    chargingEstimate.energyAddedKwh(),
+                    chargingEstimate.effectiveChargePowerKw(),
+                    chargingEstimate.estimatedChargingSeconds(),
+                    0.0,
+                    List.of()
+            ));
+
+            currentNodeId = chosen.targetNodeId();
+            currentLocation = chosen.location();
+            currentLabel = chosen.name();
+            currentSoc = departureSoc;
+        }
+
+        ComputedPath finalLegPath = computePathOrThrow(
+                vehicleProfileId,
+                currentNodeId,
+                destinationSnap.nodeId(),
+                currentLocation,
+                destinationSnap.snappedLocation(),
+                command.routeObjective(),
+                command.includeGeometry()
+        );
+
+        double finalDistance = finalLegPath.summary().distanceMeters();
+        double finalEnergy = energyEstimator.estimateEnergyKwh(finalDistance, energy);
+        double rawFinalSoc = energyEstimator.rawSocPercentAfterDistance(currentSoc, finalDistance, energy);
+        double finalArrivalSoc = Math.max(0.0, rawFinalSoc);
+
+        if (feasible) {
+            if (rawFinalSoc <= 0.0) {
+                feasible = false;
+                infeasibilityReason = String.format(
+                        Locale.ROOT,
+                        "Sau khi rời trạm %s với %.1f%% pin, xe không đủ pin để đi tới điểm đích.",
+                        currentLabel,
+                        currentSoc
+                );
+            } else if (finalArrivalSoc < energy.minArrivalSocPercent()) {
+                feasible = false;
+                infeasibilityReason = String.format(
+                        Locale.ROOT,
+                        "Sau khi rời trạm %s với %.1f%% pin, pin khi tới điểm đích dự kiến còn %.1f%% "
+                                + "(thấp hơn ngưỡng an toàn tối thiểu %.1f%%).",
+                        currentLabel,
+                        currentSoc,
+                        finalArrivalSoc,
+                        energy.minArrivalSocPercent()
+                );
+            }
+        }
+
+        legs.add(new TripLeg(
+                legs.size() + 1,
+                currentLabel,
+                DESTINATION_LABEL,
+                finalDistance,
+                finalLegPath.summary().durationSeconds(),
+                finalEnergy,
+                currentSoc,
+                finalArrivalSoc,
+                command.includeGeometry() ? finalLegPath.geometry() : null
+        ));
+
+        double totalViaDistance = legs.stream().mapToDouble(TripLeg::distanceMeters).sum();
+        double totalDetourMeters = Math.max(0.0, totalViaDistance - directPath.summary().distanceMeters());
+
+        if (chargingStops.size() == 1) {
+            PlannedChargingStop first = chargingStops.getFirst();
+            chargingStops.set(0, new PlannedChargingStop(
+                    first.stopOrder(),
+                    first.station(),
+                    first.arrivalSocPercent(),
+                    first.targetSocPercent(),
+                    first.energyAddedKwh(),
+                    first.estimatedChargePowerKw(),
+                    first.estimatedChargingSeconds(),
+                    totalDetourMeters,
+                    first.scoreBreakdown()
+            ));
+        }
+
+        return aggregateTripPlan(
+                command,
+                feasible,
+                infeasibilityReason,
+                legs,
+                chargingStops,
+                finalArrivalSoc,
+                now
+        );
+    }
+
+    private PreEvaluatedStation evaluateStationSnapshot(
+            StationReadCandidate candidate,
+            PlanEvTripCommand command,
+            Instant now
+    ) {
+        OpeningStatus openingStatus = stationEvaluator.evaluateOpeningStatus(
+                candidate.openingHoursKnown(),
+                candidate.timezone(),
+                candidate.openingPeriods(),
+                now
+        );
+        ResolvedEffectivePrice effectivePrice = stationEvaluator.resolveEffectivePrice(
+                candidate.priceRules(),
+                command.stationFilters().priceType(),
+                candidate.timezone(),
+                now
+        );
+        AvailabilityFreshness freshness = stationEvaluator.evaluateAvailabilityFreshness(
+                candidate.availabilityObservedAt(),
+                now,
+                graphConfig.availabilityFreshnessTtl()
+        );
+        AvailabilityState availabilityState = stationEvaluator.evaluateEffectiveAvailabilityState(
+                candidate.storedAvailabilityState(),
+                freshness
+        );
+
+        return new PreEvaluatedStation(
+                candidate,
+                openingStatus,
+                effectivePrice,
+                availabilityState,
+                freshness
+        );
+    }
+
+    private static boolean isBatterySwapOnly(StationReadCandidate candidate) {
+        List<StationServiceType> types = candidate.serviceTypes();
+
+        return !types.isEmpty()
+                && types.contains(StationServiceType.BATTERY_SWAP)
+                && !types.contains(StationServiceType.CAR_CHARGING)
+                && !types.contains(StationServiceType.MOTORBIKE_CHARGING);
     }
 
     private EvTripPlan planTripWithChargingStops(
@@ -252,7 +519,7 @@ public class PlanEvTripUseCaseImpl implements PlanEvTripUseCase {
                         command.includeGeometry() ? remainingPath.geometry() : null
                 ));
 
-                return aggregateTripPlan(command, legs, chargingStops, finalArrivalSoc, now);
+                return aggregateTripPlan(command, true, null, legs, chargingStops, finalArrivalSoc, now);
             }
         }
 
@@ -459,6 +726,8 @@ public class PlanEvTripUseCaseImpl implements PlanEvTripUseCase {
 
     private static EvTripPlan aggregateTripPlan(
             PlanEvTripCommand command,
+            boolean feasible,
+            String infeasibilityReason,
             List<TripLeg> legs,
             List<PlannedChargingStop> stops,
             double finalArrivalSoc,
@@ -472,6 +741,8 @@ public class PlanEvTripUseCaseImpl implements PlanEvTripUseCase {
         return new EvTripPlan(
                 command.vehicleProfile(),
                 command.routeObjective(),
+                feasible,
+                infeasibilityReason,
                 !stops.isEmpty(),
                 totalDistance,
                 totalDrivingSeconds,

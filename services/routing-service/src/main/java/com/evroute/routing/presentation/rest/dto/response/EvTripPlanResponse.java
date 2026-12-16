@@ -11,6 +11,8 @@ import java.util.List;
 public record EvTripPlanResponse(
         VehicleProfileCode vehicleProfile,
         RouteObjective routeObjective,
+        boolean feasible,
+        String infeasibilityReason,
         boolean chargingRequired,
         double totalDistanceMeters,
         double totalDrivingSeconds,

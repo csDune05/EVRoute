@@ -26,10 +26,18 @@ public class EnergyConsumptionEstimator {
             double distanceMeters,
             VehicleEnergyProfile profile
     ) {
+        return Math.max(0.0, rawSocPercentAfterDistance(departureSocPercent, distanceMeters, profile));
+    }
+
+    public double rawSocPercentAfterDistance(
+            double departureSocPercent,
+            double distanceMeters,
+            VehicleEnergyProfile profile
+    ) {
         double energyKwh = estimateEnergyKwh(distanceMeters, profile);
         double socDrop = (energyKwh / profile.batteryCapacityKwh()) * 100.0;
 
-        return Math.max(0.0, departureSocPercent - socDrop);
+        return departureSocPercent - socDrop;
     }
 
     public double resolveStopReserveSocPercent(double currentSocPercent, VehicleEnergyProfile profile) {

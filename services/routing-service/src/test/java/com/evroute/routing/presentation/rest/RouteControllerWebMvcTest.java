@@ -2,8 +2,10 @@ package com.evroute.routing.presentation.rest;
 
 import com.evroute.routing.application.dto.ComputePointToPointRouteCommand;
 import com.evroute.routing.application.dto.FindBestStationRouteCommand;
+import com.evroute.routing.application.dto.FindCorridorStationsCommand;
 import com.evroute.routing.application.dto.PlanEvTripCommand;
 import com.evroute.routing.application.usecase.ComputePointToPointRouteUseCase;
+import com.evroute.routing.application.usecase.FindCorridorStationsUseCase;
 import com.evroute.routing.application.usecase.FindRouteToBestStationUseCase;
 import com.evroute.routing.application.usecase.PlanEvTripUseCase;
 import com.evroute.routing.common.constants.TraceConstants;
@@ -20,9 +22,11 @@ import com.evroute.routing.domain.enums.StationStatus;
 import com.evroute.routing.domain.enums.VehicleProfileCode;
 import com.evroute.routing.domain.error.RouteErrorCode;
 import com.evroute.routing.domain.model.entity.BestStationRouteResult;
+import com.evroute.routing.domain.model.entity.CorridorStationsResult;
 import com.evroute.routing.domain.model.entity.EvTripPlan;
 import com.evroute.routing.domain.model.entity.PointToPointRoute;
 import com.evroute.routing.domain.model.entity.TripLeg;
+import com.evroute.routing.domain.model.projection.CorridorStationOption;
 import com.evroute.routing.domain.model.projection.EvaluatedStationCandidate;
 import com.evroute.routing.domain.model.projection.RankedStationRoute;
 import com.evroute.routing.domain.model.projection.StationReadCandidate;
@@ -67,6 +71,9 @@ class RouteControllerWebMvcTest {
 
     @MockitoBean
     private PlanEvTripUseCase planEvTripUseCase;
+
+    @MockitoBean
+    private FindCorridorStationsUseCase findCorridorStationsUseCase;
 
     @Test
     void calculatePointToPointRoute_shouldReturn200WithGeoJsonLonLatOrder() throws Exception {
@@ -337,5 +344,126 @@ class RouteControllerWebMvcTest {
                 .andExpect(jsonPath("$.code").value("UNREACHABLE_WITH_BATTERY"))
                 .andExpect(jsonPath("$.status").value(422))
                 .andExpect(jsonPath("$.traceId").value("trace-trip-422"));
+    }
+
+    @Test
+    void planEvTrip_shouldReturnFeasibilityFields_whenViaStationIdsProvided() throws Exception {
+        UUID viaId = UUID.randomUUID();
+        EvTripPlan plan = new EvTripPlan(
+                VehicleProfileCode.CAR,
+                RouteObjective.FASTEST,
+                false,
+                "Pin khi tới trạm A dự kiến chỉ còn 6.5%, thấp hơn ngưỡng an toàn tối thiểu 15.0%.",
+                true,
+                14200.0,
+                1050.0,
+                900.0,
+                1950.0,
+                2.34,
+                20.0,
+                68.0,
+                List.of(
+                        new TripLeg(1, "Điểm xuất phát", "Trạm A", 6200.0, 480.0, 1.02, 20.0, 6.5, null),
+                        new TripLeg(2, "Trạm A", "Điểm đích", 8000.0, 570.0, 1.32, 80.0, 68.0, null)
+                ),
+                List.of(),
+                Instant.parse("2026-12-16T08:00:00Z")
+        );
+        when(planEvTripUseCase.execute(any(PlanEvTripCommand.class))).thenReturn(plan);
+
+        String requestJson = """
+                {
+                  "origin": { "latitude": 21.028511, "longitude": 105.854165 },
+                  "destination": { "latitude": 21.020500, "longitude": 105.764000 },
+                  "vehicleProfile": "CAR",
+                  "vehicleEnergy": {
+                    "batteryCapacityKwh": 41.9,
+                    "currentSocPercent": 20,
+                    "consumptionKwhPer100Km": 15.0
+                  },
+                  "viaStationIds": ["%s"]
+                }
+                """.formatted(viaId);
+
+        mockMvc.perform(post("/api/v1/routes/plan-trip")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feasible").value(false))
+                .andExpect(jsonPath("$.infeasibilityReason").value(
+                        "Pin khi tới trạm A dự kiến chỉ còn 6.5%, thấp hơn ngưỡng an toàn tối thiểu 15.0%."
+                ))
+                .andExpect(jsonPath("$.legs.length()").value(2));
+    }
+
+    @Test
+    void findCorridorStations_shouldReturn200WithDetourMetrics() throws Exception {
+        GeoPoint origin = new GeoPoint(21.028511, 105.854165);
+        GeoPoint dest = new GeoPoint(21.020500, 105.764000);
+        GeoPoint stationLoc = new GeoPoint(21.025000, 105.810000);
+        UUID stationId = UUID.randomUUID();
+
+        StationReadCandidate candidate = new StationReadCandidate(
+                stationId, "Trạm Dọc Đường", "Cầu Giấy, Hà Nội", stationLoc, StationStatus.ACTIVE,
+                "Asia/Ho_Chi_Minh", List.of(), List.of("CCS2"), List.of(),
+                null, false, List.of(), List.of(), 150L, 12.0,
+                AvailabilityState.AVAILABLE, 4, 2, null, null, Instant.parse("2026-12-16T08:00:00Z")
+        );
+        EvaluatedStationCandidate evaluated = new EvaluatedStationCandidate(
+                candidate, OpeningStatus.OPEN, null, AvailabilityState.AVAILABLE,
+                AvailabilityFreshness.FRESH, new RouteSummary(5200.0, 410.0, 60)
+        );
+        CorridorStationsResult result = new CorridorStationsResult(
+                VehicleProfileCode.CAR,
+                RouteObjective.FASTEST,
+                new SnappedPoint(origin, origin, 100L, 10.0),
+                new SnappedPoint(dest, dest, 200L, 12.0),
+                new RouteSummary(10000.0, 780.0, 150),
+                null,
+                2000,
+                1,
+                List.of(new CorridorStationOption(1, evaluated, 5200.0, 410.0, 5300.0, 420.0, 500.0, 50.0)),
+                Instant.parse("2026-12-16T08:00:00Z")
+        );
+        when(findCorridorStationsUseCase.execute(any(FindCorridorStationsCommand.class))).thenReturn(result);
+
+        String requestJson = """
+                {
+                  "origin": { "latitude": 21.028511, "longitude": 105.854165 },
+                  "destination": { "latitude": 21.020500, "longitude": 105.764000 },
+                  "vehicleProfile": "CAR",
+                  "corridorBufferMeters": 2000,
+                  "limit": 5
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/routes/corridor-stations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.evaluatedCandidateCount").value(1))
+                .andExpect(jsonPath("$.stations[0].rank").value(1))
+                .andExpect(jsonPath("$.stations[0].station.stationId").value(stationId.toString()))
+                .andExpect(jsonPath("$.stations[0].detourDistanceMeters").value(500.0))
+                .andExpect(jsonPath("$.stations[0].detourDurationSeconds").value(50.0));
+    }
+
+    @Test
+    void findCorridorStations_shouldReturn400_whenCorridorBufferTooSmall() throws Exception {
+        String invalidJson = """
+                {
+                  "origin": { "latitude": 21.028511, "longitude": 105.854165 },
+                  "destination": { "latitude": 21.020500, "longitude": 105.764000 },
+                  "vehicleProfile": "CAR",
+                  "corridorBufferMeters": 100
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/routes/corridor-stations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidJson))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 }

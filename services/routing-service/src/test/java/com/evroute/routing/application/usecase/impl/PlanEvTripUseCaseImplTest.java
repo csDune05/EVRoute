@@ -221,4 +221,167 @@ class PlanEvTripUseCaseImplTest {
                 .extracting(ex -> ((DomainException) ex).errorCode())
                 .isEqualTo(RouteErrorCode.UNREACHABLE_WITH_BATTERY);
     }
+
+    @Test
+    void execute_shouldPlanFeasibleViaStationTripWithTwoLegsAndDetour_whenViaStationRequested() {
+        UUID viaStationId = UUID.randomUUID();
+
+        when(vehicleProfileQueryPort.findActiveByCode(VehicleProfileCode.CAR)).thenReturn(Optional.of(CAR));
+        when(roadGraphPort.snapToMainComponent(ORIGIN, (short) 1, 2000.0))
+                .thenReturn(Optional.of(new SnappedPoint(ORIGIN, ORIGIN, 100L, 15.0)));
+        when(roadGraphPort.snapToMainComponent(DESTINATION, (short) 1, 2000.0))
+                .thenReturn(Optional.of(new SnappedPoint(DESTINATION, DESTINATION, 200L, 15.0)));
+
+        when(roadGraphPort.findShortestPath(
+                eq((short) 1), eq(100L), eq(200L), eq(RouteObjective.FASTEST),
+                any(BoundingBox.class), eq(false), eq(false)
+        )).thenReturn(Optional.of(new ComputedPath(
+                new RouteSummary(10_000.0, 750.0, 150),
+                null,
+                List.of()
+        )));
+
+        StationReadCandidate viaStation = new StationReadCandidate(
+                viaStationId, "Trạm Sạc VinFast Mỹ Đình", "Mỹ Đình, Hà Nội", MID_STATION, StationStatus.ACTIVE,
+                "Asia/Ho_Chi_Minh", List.of(StationServiceType.CAR_CHARGING), List.of("CCS2"), List.of(),
+                new BigDecimal("120.0"), false, List.of(), List.of(),
+                150L, 12.0, AvailabilityState.AVAILABLE, 4, 2, null, null, NOW
+        );
+        when(stationReadModelQueryPort.findByIds(List.of(viaStationId), VehicleProfileCode.CAR))
+                .thenReturn(List.of(viaStation));
+
+        when(roadGraphPort.findShortestPath(
+                eq((short) 1), eq(100L), eq(150L), eq(RouteObjective.FASTEST),
+                any(BoundingBox.class), eq(true), eq(false)
+        )).thenReturn(Optional.of(new ComputedPath(
+                new RouteSummary(4_000.0, 320.0, 50),
+                new GeoLineString(List.of(ORIGIN, MID_STATION)),
+                List.of()
+        )));
+        when(roadGraphPort.findShortestPath(
+                eq((short) 1), eq(150L), eq(200L), eq(RouteObjective.FASTEST),
+                any(BoundingBox.class), eq(true), eq(false)
+        )).thenReturn(Optional.of(new ComputedPath(
+                new RouteSummary(7_500.0, 520.0, 90),
+                new GeoLineString(List.of(MID_STATION, DESTINATION)),
+                List.of()
+        )));
+
+        PlanEvTripCommand command = new PlanEvTripCommand(
+                ORIGIN, DESTINATION, VehicleProfileCode.CAR, RouteObjective.FASTEST,
+                new VehicleEnergyProfile(40.0, 30.0, 15.0, 80.0, 15.0, 120.0),
+                3000, 3, true, StationCandidateFilter.defaults(),
+                RankingWeights.forPreset(RankingPriorityPreset.BALANCED),
+                List.of(viaStationId)
+        );
+
+        EvTripPlan plan = useCase.execute(command);
+
+        assertThat(plan.feasible()).isTrue();
+        assertThat(plan.infeasibilityReason()).isNull();
+        assertThat(plan.chargingRequired()).isTrue();
+        assertThat(plan.legs()).hasSize(2);
+        assertThat(plan.legs().get(0).toLabel()).isEqualTo("Trạm Sạc VinFast Mỹ Đình");
+        assertThat(plan.legs().get(1).fromLabel()).isEqualTo("Trạm Sạc VinFast Mỹ Đình");
+        assertThat(plan.chargingStops()).hasSize(1);
+        assertThat(plan.chargingStops().getFirst().detourDistanceMeters()).isEqualTo(1_500.0);
+        assertThat(plan.totalDistanceMeters()).isEqualTo(11_500.0);
+    }
+
+    @Test
+    void execute_shouldReturnInfeasibleViaStationPlanWithReasonAndGeometry_whenBatteryInsufficientToReachViaStation() {
+        UUID viaStationId = UUID.randomUUID();
+
+        when(vehicleProfileQueryPort.findActiveByCode(VehicleProfileCode.CAR)).thenReturn(Optional.of(CAR));
+        when(roadGraphPort.snapToMainComponent(ORIGIN, (short) 1, 2000.0))
+                .thenReturn(Optional.of(new SnappedPoint(ORIGIN, ORIGIN, 100L, 15.0)));
+        when(roadGraphPort.snapToMainComponent(DESTINATION, (short) 1, 2000.0))
+                .thenReturn(Optional.of(new SnappedPoint(DESTINATION, DESTINATION, 200L, 15.0)));
+
+        when(roadGraphPort.findShortestPath(
+                eq((short) 1), eq(100L), eq(200L), eq(RouteObjective.FASTEST),
+                any(BoundingBox.class), eq(false), eq(false)
+        )).thenReturn(Optional.of(new ComputedPath(
+                new RouteSummary(25_000.0, 1800.0, 200),
+                null,
+                List.of()
+        )));
+
+        StationReadCandidate viaStation = new StationReadCandidate(
+                viaStationId, "Trạm Sạc Xa", "Sóc Sơn, Hà Nội", MID_STATION, StationStatus.ACTIVE,
+                "Asia/Ho_Chi_Minh", List.of(StationServiceType.CAR_CHARGING), List.of("CCS2"), List.of(),
+                new BigDecimal("60.0"), false, List.of(), List.of(),
+                150L, 10.0, AvailabilityState.UNKNOWN, null, null, null, null, null
+        );
+        when(stationReadModelQueryPort.findByIds(List.of(viaStationId), VehicleProfileCode.CAR))
+                .thenReturn(List.of(viaStation));
+
+        // 10 kWh battery, 20% SoC, 20 kWh/100km -> leg 1 = 12 km needs 2.4 kWh (24% SoC) -> exhausted!
+        when(roadGraphPort.findShortestPath(
+                eq((short) 1), eq(100L), eq(150L), eq(RouteObjective.FASTEST),
+                any(BoundingBox.class), eq(true), eq(false)
+        )).thenReturn(Optional.of(new ComputedPath(
+                new RouteSummary(12_000.0, 900.0, 100),
+                new GeoLineString(List.of(ORIGIN, MID_STATION)),
+                List.of()
+        )));
+        when(roadGraphPort.findShortestPath(
+                eq((short) 1), eq(150L), eq(200L), eq(RouteObjective.FASTEST),
+                any(BoundingBox.class), eq(true), eq(false)
+        )).thenReturn(Optional.of(new ComputedPath(
+                new RouteSummary(15_000.0, 1000.0, 120),
+                new GeoLineString(List.of(MID_STATION, DESTINATION)),
+                List.of()
+        )));
+
+        PlanEvTripCommand command = new PlanEvTripCommand(
+                ORIGIN, DESTINATION, VehicleProfileCode.CAR, RouteObjective.FASTEST,
+                new VehicleEnergyProfile(10.0, 20.0, 15.0, 80.0, 20.0, 60.0),
+                3000, 3, true, StationCandidateFilter.defaults(),
+                RankingWeights.forPreset(RankingPriorityPreset.BALANCED),
+                List.of(viaStationId)
+        );
+
+        EvTripPlan plan = useCase.execute(command);
+
+        assertThat(plan.feasible()).isFalse();
+        assertThat(plan.infeasibilityReason()).contains("Trạm Sạc Xa");
+        assertThat(plan.legs()).hasSize(2);
+        assertThat(plan.legs().get(0).geometry()).isNotNull();
+        assertThat(plan.legs().get(1).geometry()).isNotNull();
+    }
+
+    @Test
+    void execute_shouldThrowNoSuitableStationFound_whenViaStationDoesNotExist() {
+        UUID missingId = UUID.randomUUID();
+
+        when(vehicleProfileQueryPort.findActiveByCode(VehicleProfileCode.CAR)).thenReturn(Optional.of(CAR));
+        when(roadGraphPort.snapToMainComponent(ORIGIN, (short) 1, 2000.0))
+                .thenReturn(Optional.of(new SnappedPoint(ORIGIN, ORIGIN, 100L, 15.0)));
+        when(roadGraphPort.snapToMainComponent(DESTINATION, (short) 1, 2000.0))
+                .thenReturn(Optional.of(new SnappedPoint(DESTINATION, DESTINATION, 200L, 15.0)));
+        when(roadGraphPort.findShortestPath(
+                eq((short) 1), eq(100L), eq(200L), eq(RouteObjective.FASTEST),
+                any(BoundingBox.class), eq(false), eq(false)
+        )).thenReturn(Optional.of(new ComputedPath(
+                new RouteSummary(10_000.0, 750.0, 150),
+                null,
+                List.of()
+        )));
+        when(stationReadModelQueryPort.findByIds(List.of(missingId), VehicleProfileCode.CAR))
+                .thenReturn(List.of());
+
+        PlanEvTripCommand command = new PlanEvTripCommand(
+                ORIGIN, DESTINATION, VehicleProfileCode.CAR, RouteObjective.FASTEST,
+                new VehicleEnergyProfile(40.0, 50.0, 15.0, 80.0, 15.0, 120.0),
+                3000, 3, true, StationCandidateFilter.defaults(),
+                RankingWeights.forPreset(RankingPriorityPreset.BALANCED),
+                List.of(missingId)
+        );
+
+        assertThatThrownBy(() -> useCase.execute(command))
+                .isInstanceOf(DomainException.class)
+                .extracting(ex -> ((DomainException) ex).errorCode())
+                .isEqualTo(RouteErrorCode.NO_SUITABLE_STATION_FOUND);
+    }
 }

@@ -38,6 +38,14 @@ public interface RoadGraphPort {
             BoundingBox searchBounds
     );
 
+    Map<Long, NodeRouteCost> computeManyToOneCosts(
+            short vehicleProfileId,
+            Set<Long> sourceNodeIds,
+            long endNodeId,
+            RouteObjective objective,
+            BoundingBox searchBounds
+    );
+
     Map<Long, GeoLineString> computeOneToManyGeometries(
             short vehicleProfileId,
             long startNodeId,
