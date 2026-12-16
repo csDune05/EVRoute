@@ -40,6 +40,10 @@ public class RoutingServiceClient {
         return postJson(baseUrl + "/api/v1/routes/plan-trip", requestBody, traceId);
     }
 
+    public JsonNode findCorridorStations(Map<String, Object> requestBody, String traceId) {
+        return postJson(baseUrl + "/api/v1/routes/corridor-stations", requestBody, traceId);
+    }
+
     private JsonNode postJson(String url, Map<String, Object> requestBody, String traceId) {
         String raw = restClient.post()
                 .uri(url)

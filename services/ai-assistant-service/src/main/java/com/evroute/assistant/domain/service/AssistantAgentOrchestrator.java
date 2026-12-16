@@ -99,7 +99,7 @@ public class AssistantAgentOrchestrator {
                 ToolExecutionOutcome outcome = toolPort.execute(call, context);
                 traces.add(new ToolTrace(outcome.toolName(), outcome.summary(), outcome.succeeded()));
                 for (MapAction action : outcome.mapActions()) {
-                    collectedActions.put(action.type(), action);
+                    mergeMapAction(collectedActions, action);
                 }
                 workingMessages.add(LlmMessage.toolResult(call.id(), call.name(), outcome.llmPayloadJson()));
             }
@@ -123,6 +123,68 @@ public class AssistantAgentOrchestrator {
                 followUpSuggester.suggest(traces),
                 lastProvider
         );
+    }
+
+    private static void mergeMapAction(Map<MapActionType, MapAction> collectedActions, MapAction incoming) {
+        if (incoming.type() != MapActionType.HIGHLIGHT_STATIONS
+                || !collectedActions.containsKey(MapActionType.HIGHLIGHT_STATIONS)) {
+            collectedActions.put(incoming.type(), incoming);
+            return;
+        }
+
+        MapAction existing = collectedActions.get(MapActionType.HIGHLIGHT_STATIONS);
+        Object existingRaw = existing.payload().get("stations");
+        Object incomingRaw = incoming.payload().get("stations");
+        if (!(existingRaw instanceof List<?> existingList) || !(incomingRaw instanceof List<?> incomingList)) {
+            collectedActions.put(incoming.type(), incoming);
+            return;
+        }
+
+        Map<String, Map<String, Object>> mergedById = new LinkedHashMap<>();
+        appendHighlightStations(mergedById, existingList);
+        appendHighlightStations(mergedById, incomingList);
+
+        List<Map<String, Object>> reindexed = new ArrayList<>(Math.min(10, mergedById.size()));
+        int rank = 1;
+        for (Map<String, Object> station : mergedById.values()) {
+            if (reindexed.size() >= 10) {
+                break;
+            }
+            Map<String, Object> copy = new LinkedHashMap<>(station);
+            copy.put("rank", rank++);
+            reindexed.add(copy);
+        }
+
+        Map<String, Object> mergedPayload = new LinkedHashMap<>(incoming.payload());
+        mergedPayload.put("stations", reindexed);
+
+        String mergedLabel = "Hiển thị nổi bật " + reindexed.size() + " trạm sạc AI gợi ý trên bản đồ";
+        collectedActions.put(
+                MapActionType.HIGHLIGHT_STATIONS,
+                new MapAction(MapActionType.HIGHLIGHT_STATIONS, mergedLabel, mergedPayload)
+        );
+    }
+
+    private static void appendHighlightStations(
+            Map<String, Map<String, Object>> target,
+            List<?> rawList
+    ) {
+        for (Object item : rawList) {
+            if (!(item instanceof Map<?, ?> rawMap)) {
+                continue;
+            }
+            Object idObj = rawMap.get("stationId");
+            if (idObj == null || idObj.toString().isBlank()) {
+                continue;
+            }
+            Map<String, Object> typed = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : rawMap.entrySet()) {
+                if (entry.getKey() != null) {
+                    typed.put(entry.getKey().toString(), entry.getValue());
+                }
+            }
+            target.putIfAbsent(idObj.toString(), typed);
+        }
     }
 
     private static boolean hasText(String text) {

@@ -10,6 +10,7 @@ import com.evroute.assistant.domain.model.AssistantPolicy;
 import com.evroute.assistant.domain.model.AssistantReply;
 import com.evroute.assistant.domain.model.AuthenticatedUser;
 import com.evroute.assistant.domain.model.ChatMessage;
+import com.evroute.assistant.domain.model.ClientMapContext;
 import com.evroute.assistant.domain.model.Conversation;
 import com.evroute.assistant.domain.model.GuestHistoryTurn;
 import com.evroute.assistant.domain.model.LlmMessage;
@@ -17,6 +18,7 @@ import com.evroute.assistant.domain.model.ToolExecutionContext;
 import com.evroute.assistant.domain.port.out.ConversationRepositoryPort;
 import com.evroute.assistant.domain.port.out.RateLimitPort;
 import com.evroute.assistant.domain.service.AssistantAgentOrchestrator;
+import com.evroute.assistant.domain.service.ConversationContextMemoryExtractor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -52,6 +54,7 @@ public class SendChatMessageUseCaseImpl implements SendChatMessageUseCase {
         Instant startedAt = Instant.now(clock);
         AuthenticatedUser user = command.authenticatedUser();
         Conversation activeConversation = null;
+        List<ChatMessage> storedMessages = List.of();
         List<LlmMessage> history;
 
         if (user != null && user.userId() != null) {
@@ -59,7 +62,8 @@ public class SendChatMessageUseCaseImpl implements SendChatMessageUseCase {
                 activeConversation = conversationRepository
                         .findConversationByIdAndUserId(command.conversationId(), user.userId())
                         .orElseThrow(() -> new DomainException(AssistantErrorCode.CONVERSATION_NOT_FOUND));
-                history = toLlmHistory(conversationRepository.findMessagesByConversationId(activeConversation.id()));
+                storedMessages = conversationRepository.findMessagesByConversationId(activeConversation.id());
+                history = toLlmHistory(storedMessages);
             } else {
                 history = List.of();
             }
@@ -67,8 +71,12 @@ public class SendChatMessageUseCaseImpl implements SendChatMessageUseCase {
             history = toGuestHistory(command.recentHistory());
         }
 
-        ToolExecutionContext toolContext = new ToolExecutionContext(
+        ClientMapContext enrichedClientContext = ConversationContextMemoryExtractor.enrich(
                 command.clientContext(),
+                storedMessages
+        );
+        ToolExecutionContext toolContext = new ToolExecutionContext(
+                enrichedClientContext,
                 user,
                 command.traceId()
         );

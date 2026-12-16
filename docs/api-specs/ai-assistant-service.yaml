@@ -190,6 +190,68 @@ components:
           minimum: -180
           maximum: 180
 
+    ActiveRouteContext:
+      type: object
+      description: Tuyến đường và thông số pin hiện đang mở trên bản đồ (nếu có) để AI hiểu câu hỏi nối tiếp.
+      properties:
+        origin:
+          $ref: '#/components/schemas/GeoPoint'
+        originLabel:
+          type: string
+          maxLength: 160
+        destination:
+          $ref: '#/components/schemas/GeoPoint'
+        destinationLabel:
+          type: string
+          maxLength: 160
+        vehicleProfile:
+          type: string
+          enum: [CAR, MOTORCYCLE]
+        routeObjective:
+          type: string
+          enum: [FASTEST, SHORTEST]
+        batteryCapacityKwh:
+          type: number
+          format: double
+        currentSocPercent:
+          type: number
+          format: double
+        minArrivalSocPercent:
+          type: number
+          format: double
+        targetChargeSocPercent:
+          type: number
+          format: double
+        consumptionKwhPer100Km:
+          type: number
+          format: double
+        maxVehicleChargePowerKw:
+          type: number
+          format: double
+
+    RecentStationReference:
+      type: object
+      description: Tham chiếu gọn một trạm vừa được AI gợi ý (dùng cho ngữ cảnh đa lượt ở chế độ Khách).
+      properties:
+        displayIndex:
+          type: integer
+          minimum: 1
+        stationId:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 200
+        address:
+          type: string
+          maxLength: 300
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+
     ClientMapContext:
       type: object
       properties:
@@ -205,6 +267,13 @@ components:
           type: string
           format: uuid
           nullable: true
+        activeRoute:
+          $ref: '#/components/schemas/ActiveRouteContext'
+        recentStations:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/RecentStationReference'
 
     GuestHistoryTurn:
       type: object
@@ -259,6 +328,7 @@ components:
           type: string
           enum:
             - FOCUS_STATION
+            - HIGHLIGHT_STATIONS
             - APPLY_STATION_FILTERS
             - SHOW_POINT_TO_POINT_ROUTE
             - SHOW_BEST_STATIONS

@@ -1,6 +1,7 @@
 package com.evroute.assistant.presentation.rest.mapper;
 
 import com.evroute.assistant.common.model.GeoPoint;
+import com.evroute.assistant.domain.model.ActiveRouteContext;
 import com.evroute.assistant.domain.model.AssistantReply;
 import com.evroute.assistant.domain.model.ChatMessage;
 import com.evroute.assistant.domain.model.ClientMapContext;
@@ -9,10 +10,13 @@ import com.evroute.assistant.domain.model.ConversationDetail;
 import com.evroute.assistant.domain.model.GuestHistoryTurn;
 import com.evroute.assistant.domain.model.HealthStatus;
 import com.evroute.assistant.domain.model.MapAction;
+import com.evroute.assistant.domain.model.RecentStationReference;
 import com.evroute.assistant.domain.model.ToolTrace;
+import com.evroute.assistant.presentation.rest.dto.request.ActiveRouteContextRequest;
 import com.evroute.assistant.presentation.rest.dto.request.ClientMapContextRequest;
 import com.evroute.assistant.presentation.rest.dto.request.GeoPointRequest;
 import com.evroute.assistant.presentation.rest.dto.request.GuestHistoryTurnRequest;
+import com.evroute.assistant.presentation.rest.dto.request.RecentStationReferenceRequest;
 import com.evroute.assistant.presentation.rest.dto.response.AssistantChatResponse;
 import com.evroute.assistant.presentation.rest.dto.response.ConversationDetailResponse;
 import com.evroute.assistant.presentation.rest.dto.response.ConversationMessageResponse;
@@ -22,6 +26,7 @@ import com.evroute.assistant.presentation.rest.dto.response.MapActionResponse;
 import com.evroute.assistant.presentation.rest.dto.response.ToolTraceResponse;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Component
@@ -44,12 +49,63 @@ public class AssistantRestMapper {
         if (request == null) {
             return null;
         }
+
         return new ClientMapContext(
                 toGeoPoint(request.userLocation()),
                 toGeoPoint(request.viewportCenter()),
                 request.viewportBbox(),
-                request.selectedStationId()
+                request.selectedStationId(),
+                toActiveRouteContext(request.activeRoute()),
+                toRecentStations(request.recentStations())
         );
+    }
+
+    private static ActiveRouteContext toActiveRouteContext(ActiveRouteContextRequest req) {
+        if (req == null) {
+            return null;
+        }
+
+        return new ActiveRouteContext(
+                toGeoPoint(req.origin()),
+                req.originLabel(),
+                toGeoPoint(req.destination()),
+                req.destinationLabel(),
+                req.vehicleProfile(),
+                req.routeObjective(),
+                req.batteryCapacityKwh(),
+                req.currentSocPercent(),
+                req.minArrivalSocPercent(),
+                req.targetChargeSocPercent(),
+                req.consumptionKwhPer100Km(),
+                req.maxVehicleChargePowerKw()
+        );
+    }
+
+    private static List<RecentStationReference> toRecentStations(List<RecentStationReferenceRequest> requests) {
+        if (requests == null || requests.isEmpty()) {
+            return List.of();
+        }
+
+        List<RecentStationReference> result = new ArrayList<>(requests.size());
+        int fallbackIdx = 1;
+        for (RecentStationReferenceRequest item : requests) {
+            if (item == null || item.stationId() == null || item.stationId().isBlank()
+                    || item.name() == null || item.name().isBlank()) {
+                continue;
+            }
+            int idx = item.displayIndex() != null && item.displayIndex() > 0 ? item.displayIndex() : fallbackIdx;
+            result.add(new RecentStationReference(
+                    idx,
+                    item.stationId().trim(),
+                    item.name().trim(),
+                    item.address(),
+                    item.latitude(),
+                    item.longitude()
+            ));
+            fallbackIdx++;
+        }
+
+        return List.copyOf(result);
     }
 
     public List<GuestHistoryTurn> toGuestHistory(List<GuestHistoryTurnRequest> requests) {

@@ -22,13 +22,28 @@ public class FollowUpSuggester {
                     suggestions.add("Xem chi tiết trạm xếp hạng #1");
                 }
                 case "plan_ev_battery_trip" -> {
-                    suggestions.add("Đổi sang tuyến đến nhanh nhất");
+                    suggestions.add("Tìm các trạm sạc khác có thể ghé dọc tuyến này");
                     suggestions.add("Thử lại với mức pin hiện tại 20%");
                     suggestions.add("Xem chi tiết trạm dừng sạc đầu tiên");
                 }
+                case "plan_trip_via_station" -> {
+                    suggestions.add("Tìm các trạm sạc khác dọc tuyến để so sánh");
+                    suggestions.add("Để EVRoute tự chọn trạm dừng tối ưu nhất");
+                    suggestions.add("Thử kiểm tra lại với mức pin hiện tại 20%");
+                }
+                case "find_stations_along_route" -> {
+                    suggestions.add("Lập hành trình đi qua trạm số 1 và kiểm tra pin");
+                    suggestions.add("Lập hành trình đi qua trạm số 2 và kiểm tra pin");
+                    suggestions.add("Xem chi tiết cổng trống của trạm số 1");
+                }
+                case "find_stations_near_amenity" -> {
+                    suggestions.add("Xem chi tiết giá và cổng trống trạm số 1");
+                    suggestions.add("Chỉ đường tới trạm số 1 từ vị trí của tôi");
+                    suggestions.add("Chỉ lọc các trạm sạc nhanh DC đang mở cửa");
+                }
                 case "route_point_to_point" -> {
-                    suggestions.add("Tìm trạm sạc tối ưu gần điểm đến");
-                    suggestions.add("Tính lại tuyến đường cho xe máy điện");
+                    suggestions.add("Trên tuyến đường này có những trạm sạc nào ghé được?");
+                    suggestions.add("Lập kế hoạch sạc pin cho tuyến đường này");
                 }
                 case "search_stations", "find_nearby_stations" -> {
                     suggestions.add("Tìm trạm tối ưu nhất theo thời gian di chuyển");

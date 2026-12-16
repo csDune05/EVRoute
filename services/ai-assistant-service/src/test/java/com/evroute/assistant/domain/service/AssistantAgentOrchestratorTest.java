@@ -114,5 +114,48 @@ class AssistantAgentOrchestratorTest {
         assertThat(result.reply()).isEqualTo("Tổng hợp cuối cùng từ Groq.");
         assertThat(result.providerUsed()).isEqualTo(LlmProviderType.GROQ);
     }
+
+    @Test
+    void orchestrate_shouldMergeHighlightStationsAcrossMultipleToolCallsInSameTurn() {
+        when(toolPort.definitions(false)).thenReturn(List.of(
+                new LlmToolDefinition("search_stations", "Tìm trạm", Map.of())
+        ));
+        LlmToolCall call1 = new LlmToolCall("call-1", "search_stations", Map.of("q", "cafe"));
+        LlmToolCall call2 = new LlmToolCall("call-2", "search_stations", Map.of("q", "coffee"));
+
+        when(llmGateway.chat(any(LlmChatRequest.class)))
+                .thenReturn(new LlmChatResponse("", List.of(call1, call2), LlmProviderType.GEMINI))
+                .thenReturn(new LlmChatResponse("Đã tổng hợp 2 trạm.", List.of(), LlmProviderType.GEMINI));
+
+        MapAction highlight1 = new MapAction(
+                MapActionType.HIGHLIGHT_STATIONS,
+                "1 trạm",
+                Map.of("stations", List.of(Map.of("rank", 1, "stationId", "id-1", "name", "Trạm 1")))
+        );
+        MapAction highlight2 = new MapAction(
+                MapActionType.HIGHLIGHT_STATIONS,
+                "1 trạm",
+                Map.of("stations", List.of(Map.of("rank", 1, "stationId", "id-2", "name", "Trạm 2")))
+        );
+
+        when(toolPort.execute(any(LlmToolCall.class), any(ToolExecutionContext.class)))
+                .thenReturn(ToolExecutionOutcome.success("search_stations", "OK1", "{}", List.of(highlight1)))
+                .thenReturn(ToolExecutionOutcome.success("search_stations", "OK2", "{}", List.of(highlight2)));
+
+        var result = orchestrator.orchestrate(
+                List.of(),
+                "Tìm trạm gần cafe",
+                new ToolExecutionContext(null, null, "trace-merge")
+        );
+
+        assertThat(result.mapActions()).hasSize(1);
+        assertThat(result.mapActions().getFirst().type()).isEqualTo(MapActionType.HIGHLIGHT_STATIONS);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> merged = (List<Map<String, Object>>) result.mapActions()
+                .getFirst().payload().get("stations");
+        assertThat(merged).hasSize(2);
+        assertThat(merged.get(0).get("rank")).isEqualTo(1);
+        assertThat(merged.get(1).get("rank")).isEqualTo(2);
+    }
 }
 

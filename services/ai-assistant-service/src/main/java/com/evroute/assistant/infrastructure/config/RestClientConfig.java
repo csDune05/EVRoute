@@ -13,6 +13,10 @@ public class RestClientConfig {
 
     public static final String LLM_REST_CLIENT = "llmRestClient";
     public static final String UPSTREAM_REST_CLIENT = "upstreamRestClient";
+    public static final String OSM_REST_CLIENT = "osmRestClient";
+
+    private static final Duration OSM_CONNECT_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration OSM_READ_TIMEOUT = Duration.ofSeconds(4);
 
     @Bean
     @Qualifier(LLM_REST_CLIENT)
@@ -33,6 +37,14 @@ public class RestClientConfig {
                         properties.upstream().connectTimeout(),
                         properties.upstream().readTimeout()
                 ))
+                .build();
+    }
+
+    @Bean
+    @Qualifier(OSM_REST_CLIENT)
+    public RestClient osmRestClient() {
+        return RestClient.builder()
+                .requestFactory(buildRequestFactory(OSM_CONNECT_TIMEOUT, OSM_READ_TIMEOUT))
                 .build();
     }
 
