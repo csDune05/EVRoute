@@ -1,0 +1,81 @@
+server:
+  port: ${SERVER_PORT:5004}
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: ai-assistant-service
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+  datasource:
+    url: ${ASSISTANT_DB_URL:jdbc:postgresql://localhost:5432/evroute_assistant}
+    username: ${ASSISTANT_DB_USERNAME:postgres}
+    password: ${ASSISTANT_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+evroute:
+  assistant:
+    max-tool-iterations: ${ASSISTANT_MAX_TOOL_ITERATIONS:4}
+    max-history-messages: ${ASSISTANT_MAX_HISTORY_MESSAGES:10}
+    rate-limit:
+      guest-requests-per-hour: ${ASSISTANT_GUEST_RATE_LIMIT:15}
+      user-requests-per-hour: ${ASSISTANT_USER_RATE_LIMIT:50}
+    cors:
+      allowed-origins:
+        - ${CORS_ALLOWED_ORIGIN_FRONTEND:http://localhost:5173}
+        - ${CORS_ALLOWED_ORIGIN_ALT:http://localhost:3000}
+        - ${CORS_ALLOWED_ORIGIN_GATEWAY:http://localhost:8080}
+    upstream:
+      charging-service-url: ${CHARGING_SERVICE_URL:http://localhost:5001}
+      routing-service-url: ${ROUTING_SERVICE_URL:http://localhost:5002}
+      iam-service-url: ${IAM_SERVICE_URL:http://localhost:5003}
+      connect-timeout: ${ASSISTANT_UPSTREAM_CONNECT_TIMEOUT:3s}
+      read-timeout: ${ASSISTANT_UPSTREAM_READ_TIMEOUT:12s}
+    llm:
+      primary-provider: ${LLM_PRIMARY_PROVIDER:gemini}
+      fallback-order: ${LLM_FALLBACK_ORDER:gemini,groq}
+      connect-timeout: ${LLM_CONNECT_TIMEOUT:5s}
+      read-timeout: ${LLM_READ_TIMEOUT:25s}
+      temperature: ${LLM_TEMPERATURE:0.2}
+      max-output-tokens: ${LLM_MAX_OUTPUT_TOKENS:1024}
+      gemini:
+        base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+        api-key: ${GEMINI_API_KEY:}
+        model: ${GEMINI_MODEL:gemini-2.5-flash}
+      groq:
+        base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+        api-key: ${GROQ_API_KEY:}
+        model: ${GROQ_MODEL:llama-3.3-70b-versatile}
+      openrouter:
+        base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
+        api-key: ${OPENROUTER_API_KEY:}
+        model: ${OPENROUTER_MODEL:google/gemini-2.0-flash-exp:free}
+
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"
+  level:
+    com.evroute.assistant: ${LOG_LEVEL:INFO}
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha

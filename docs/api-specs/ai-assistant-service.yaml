@@ -1,0 +1,437 @@
+openapi: 3.0.3
+info:
+  title: EVRoute AI Assistant Service API
+  version: 1.0.0
+  description: |
+    Dịch vụ Trợ lý thông minh **EVRoute AI** tích hợp Multi-Provider LLM (Gemini -> Groq -> OpenRouter),
+    Tool-Calling nối trực tiếp `charging-infrastructure-service`, `routing-service`, `iam-service`
+    và đồng bộ hành động bản đồ (`mapActions`) cho Frontend EVRoute.
+
+servers:
+  - url: http://localhost:8080/assistant
+    description: API Gateway (Môi trường Docker / Local chuẩn)
+  - url: http://localhost:5004
+    description: Local Development (Truy cập trực tiếp service)
+
+tags:
+  - name: Operations
+    description: Kiểm tra sức khỏe dịch vụ, kết nối DB và danh sách nhà cung cấp LLM đã cấu hình.
+  - name: Assistant Chat
+    description: Gửi câu hỏi ngôn ngữ tự nhiên kèm ngữ cảnh bản đồ và nhận phản hồi kèm `mapActions`.
+  - name: Conversations
+    description: Quản lý lịch sử hội thoại của thành viên đã đăng nhập (`USER` / `ADMIN`).
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [Operations]
+      operationId: getAssistantHealth
+      summary: Kiểm tra trạng thái hoạt động của EVRoute AI Service
+      responses:
+        '200':
+          description: Service và cơ sở dữ liệu sẵn sàng.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/v1/chat:
+    post:
+      tags: [Assistant Chat]
+      operationId: sendAssistantChatMessage
+      summary: Gửi tin nhắn tới EVRoute AI (hỗ trợ cả Khách và Thành viên)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistantChatRequest'
+      responses:
+        '200':
+          description: Phản hồi tiếng Việt kèm danh sách thao tác tool và hành động bản đồ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantChatResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/v1/conversations:
+    get:
+      tags: [Conversations]
+      operationId: listMyConversations
+      summary: Lấy danh sách hội thoại gần đây của người dùng đăng nhập
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Danh sách hội thoại sắp xếp mới nhất trước.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConversationSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/conversations/{conversationId}:
+    get:
+      tags: [Conversations]
+      operationId: getMyConversationDetail
+      summary: Xem chi tiết lịch sử tin nhắn trong một hội thoại
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Chi tiết hội thoại và danh sách tin nhắn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Conversations]
+      operationId: deleteMyConversation
+      summary: Xóa một hội thoại thuộc người dùng hiện tại
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Đã xóa hội thoại thành công.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequest:
+      description: Dữ liệu đầu vào không hợp lệ.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Unauthorized:
+      description: Chưa đăng nhập hoặc token không hợp lệ.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: Không tìm thấy tài nguyên yêu cầu.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    TooManyRequests:
+      description: Vượt quá giới hạn số lượt hỏi EVRoute AI trong khung giờ.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    ServiceUnavailable:
+      description: Cơ sở dữ liệu hoặc tất cả nhà cung cấp LLM tạm thời không khả dụng.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+  schemas:
+    GeoPoint:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+
+    ClientMapContext:
+      type: object
+      properties:
+        userLocation:
+          $ref: '#/components/schemas/GeoPoint'
+        viewportCenter:
+          $ref: '#/components/schemas/GeoPoint'
+        viewportBbox:
+          type: string
+          nullable: true
+          example: '105.76,20.99,105.87,21.06'
+        selectedStationId:
+          type: string
+          format: uuid
+          nullable: true
+
+    GuestHistoryTurn:
+      type: object
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [USER, ASSISTANT]
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    AssistantChatRequest:
+      type: object
+      required: [message]
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Chỉ áp dụng cho tài khoản đã đăng nhập để nối tiếp lịch sử hội thoại trong DB.
+        message:
+          type: string
+          minLength: 1
+          maxLength: 1500
+        clientContext:
+          $ref: '#/components/schemas/ClientMapContext'
+        recentHistory:
+          type: array
+          maxItems: 10
+          description: Lịch sử ngắn phía trình duyệt dùng cho chế độ Khách (Guest).
+          items:
+            $ref: '#/components/schemas/GuestHistoryTurn'
+
+    ToolTraceResponse:
+      type: object
+      required: [toolName, summary, succeeded]
+      properties:
+        toolName:
+          type: string
+        summary:
+          type: string
+        succeeded:
+          type: boolean
+
+    MapActionResponse:
+      type: object
+      required: [type, label, payload]
+      properties:
+        type:
+          type: string
+          enum:
+            - FOCUS_STATION
+            - APPLY_STATION_FILTERS
+            - SHOW_POINT_TO_POINT_ROUTE
+            - SHOW_BEST_STATIONS
+            - SHOW_EV_TRIP_PLAN
+        label:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+
+    AssistantChatResponse:
+      type: object
+      required:
+        - messageId
+        - reply
+        - toolTraces
+        - mapActions
+        - suggestedFollowUps
+        - providerUsed
+        - latencyMs
+        - createdAt
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+          nullable: true
+        messageId:
+          type: string
+          format: uuid
+        reply:
+          type: string
+        toolTraces:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolTraceResponse'
+        mapActions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MapActionResponse'
+        suggestedFollowUps:
+          type: array
+          items:
+            type: string
+        providerUsed:
+          type: string
+          example: GEMINI
+        latencyMs:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    ConversationSummaryResponse:
+      type: object
+      required: [id, title, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        lastMessagePreview:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ConversationMessageResponse:
+      type: object
+      required: [id, role, content, toolTraces, mapActions, suggestedFollowUps, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [USER, ASSISTANT]
+        content:
+          type: string
+        toolTraces:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolTraceResponse'
+        mapActions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MapActionResponse'
+        suggestedFollowUps:
+          type: array
+          items:
+            type: string
+        providerUsed:
+          type: string
+          nullable: true
+        latencyMs:
+          type: integer
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ConversationDetailResponse:
+      type: object
+      required: [id, title, messages, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationMessageResponse'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    HealthResponse:
+      type: object
+      required: [status, service, configuredProviders, timestamp]
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: ai-assistant-service
+        configuredProviders:
+          type: array
+          items:
+            type: string
+          example: [GEMINI, GROQ]
+        timestamp:
+          type: string
+          format: date-time
+
+    ValidationError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+
+    ProblemDetails:
+      type: object
+      required: [type, title, status, detail, code, traceId, errors]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          nullable: true
+        code:
+          type: string
+        traceId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
