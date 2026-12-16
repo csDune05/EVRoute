@@ -6,6 +6,7 @@ import {
   extractBestStationResult,
   extractEvTripPlanResult,
   extractGeoPoint,
+  extractHighlightStationsPayload,
   extractNumber,
   extractPointToPointResult,
   extractString,
@@ -35,6 +36,8 @@ export function useMapActionDispatcher(options: UseMapActionDispatcherOptions = 
     setRoutingDestination,
     setRouteOverlay,
     setSelectedRankedStationId,
+    setAiHighlight,
+    clearAiHighlight,
     openRoutingWorkspace,
     exitRoutingMode,
     flyToPoint,
@@ -66,6 +69,36 @@ export function useMapActionDispatcher(options: UseMapActionDispatcherOptions = 
           }
           if (!silent) {
             pushToast({ title: action.label || 'Đã định vị trạm sạc trên bản đồ', tone: 'ok' });
+          }
+
+          return true;
+        }
+
+        case 'HIGHLIGHT_STATIONS': {
+          const parsed = extractHighlightStationsPayload(payload);
+          if (!parsed) {
+            return false;
+          }
+
+          if (parsed.reason !== 'CORRIDOR_STATIONS') {
+            exitRoutingMode();
+          }
+
+          setSelectedStationId(null);
+          setIsNearbySheetOpen(false);
+          setAiHighlight({
+            reason: parsed.reason,
+            title: parsed.title,
+            stations: parsed.stations,
+            filterOnly: parsed.filterOnlyDefault,
+            fitVersion: nextRouteFitVersion(),
+          });
+
+          if (!silent) {
+            pushToast({
+              title: action.label || `Đã làm nổi bật ${parsed.stations.length} trạm sạc trên bản đồ`,
+              tone: 'ok',
+            });
           }
 
           return true;
@@ -238,6 +271,7 @@ export function useMapActionDispatcher(options: UseMapActionDispatcherOptions = 
               : {};
 
           setSelectedStationId(null);
+          clearAiHighlight();
           setRoutingOrigin(originPoint);
           setRoutingDestination(destinationPoint);
           setTripPlannerDraft((prev) => ({
@@ -283,9 +317,13 @@ export function useMapActionDispatcher(options: UseMapActionDispatcherOptions = 
           });
 
           if (!silent) {
+            const isInfeasible = tripResult.feasible === false;
             pushToast({
-              title: action.label || 'Đã đồng bộ kế hoạch hành trình lên bản đồ',
-              tone: 'ok',
+              title: isInfeasible
+                ? 'Cảnh báo: Pin không đủ cho tuyến qua trạm đã chọn'
+                : action.label || 'Đã đồng bộ kế hoạch hành trình lên bản đồ',
+              description: isInfeasible ? (tripResult.infeasibilityReason ?? undefined) : undefined,
+              tone: isInfeasible ? 'warn' : 'ok',
             });
           }
 
@@ -297,12 +335,14 @@ export function useMapActionDispatcher(options: UseMapActionDispatcherOptions = 
       }
     },
     [
+      clearAiHighlight,
       exitRoutingMode,
       flyToPoint,
       onApplyStationFilters,
       openRoutingWorkspace,
       pushToast,
       queryClient,
+      setAiHighlight,
       setBestStationDraft,
       setBestStationResult,
       setIsNearbySheetOpen,

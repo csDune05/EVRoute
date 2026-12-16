@@ -13,6 +13,7 @@ import { geoPointToLatLng, latLngToGeoPoint } from '@/shared/lib/geo';
 import { MapStateContext } from '@/shared/map/mapContext';
 import type {
   ActiveRouteOverlay,
+  AiStationHighlightState,
   FlyToPointOptions,
   MapLocationPoint,
   MapPickTarget,
@@ -39,6 +40,7 @@ export function MapProvider({ children }: MapProviderProps) {
   const [mapPickTarget, setMapPickTarget] = useState<MapPickTarget>(null);
   const [routeOverlay, setRouteOverlay] = useState<ActiveRouteOverlay | null>(null);
   const [selectedRankedStationId, setSelectedRankedStationId] = useState<string | null>(null);
+  const [aiHighlight, setAiHighlight] = useState<AiStationHighlightState | null>(null);
 
   const mapRef = useRef<LeafletMap | null>(null);
   const userLocationRef = useRef<GeoPoint | null>(null);
@@ -192,6 +194,14 @@ export function MapProvider({ children }: MapProviderProps) {
     setSelectedRankedStationId(null);
   }, []);
 
+  const setAiHighlightFilterOnly = useCallback((filterOnly: boolean) => {
+    setAiHighlight((prev) => (prev ? { ...prev, filterOnly } : null));
+  }, []);
+
+  const clearAiHighlight = useCallback(() => {
+    setAiHighlight(null);
+  }, []);
+
   const value = useMemo(
     () => ({
       mapInstance,
@@ -219,6 +229,10 @@ export function MapProvider({ children }: MapProviderProps) {
       setRouteOverlay,
       selectedRankedStationId,
       setSelectedRankedStationId,
+      aiHighlight,
+      setAiHighlight,
+      setAiHighlightFilterOnly,
+      clearAiHighlight,
       startDirectionsToStation,
       openRoutingWorkspace,
       exitRoutingMode,
@@ -241,6 +255,9 @@ export function MapProvider({ children }: MapProviderProps) {
       mapPickTarget,
       routeOverlay,
       selectedRankedStationId,
+      aiHighlight,
+      setAiHighlightFilterOnly,
+      clearAiHighlight,
       startDirectionsToStation,
       openRoutingWorkspace,
       exitRoutingMode,

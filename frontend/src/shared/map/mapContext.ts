@@ -52,6 +52,28 @@ export interface ActiveRouteOverlay {
   fitVersion: number;
 }
 
+export interface AiHighlightedStation {
+  rank: number;
+  stationId: string;
+  name: string;
+  address?: string | null;
+  location: GeoPoint;
+  maximumPowerKw?: number | null;
+  openingStatus?: string | null;
+  availabilityState?: string | null;
+  totalAvailablePorts?: number | null;
+  distanceMeters?: number | null;
+  badgeText?: string | null;
+}
+
+export interface AiStationHighlightState {
+  reason: string;
+  title: string;
+  stations: AiHighlightedStation[];
+  filterOnly: boolean;
+  fitVersion: number;
+}
+
 export interface FlyToPointOptions {
   zoom?: number;
   /**
@@ -87,6 +109,10 @@ export interface MapStateContextValue {
   setRouteOverlay: (overlay: ActiveRouteOverlay | null) => void;
   selectedRankedStationId: string | null;
   setSelectedRankedStationId: (stationId: string | null) => void;
+  aiHighlight: AiStationHighlightState | null;
+  setAiHighlight: (highlight: AiStationHighlightState | null) => void;
+  setAiHighlightFilterOnly: (filterOnly: boolean) => void;
+  clearAiHighlight: () => void;
   startDirectionsToStation: (destination: MapLocationPoint) => void;
   openRoutingWorkspace: (tab?: RoutingModeTab) => void;
   exitRoutingMode: () => void;

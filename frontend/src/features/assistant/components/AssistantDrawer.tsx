@@ -15,17 +15,25 @@ import { AssistantHistoryPanel } from '@/features/assistant/components/Assistant
 import { AssistantMessageBubble } from '@/features/assistant/components/AssistantMessageBubble';
 import { useAssistantChat } from '@/features/assistant/hooks/useAssistantChat';
 import { useMapActionDispatcher } from '@/features/assistant/hooks/useMapActionDispatcher';
-import type { ClientMapContext, MapActionResponse } from '@/features/assistant/types/assistant.types';
+import type {
+  ActiveRouteContextPayload,
+  ClientMapContext,
+  MapActionResponse,
+  RecentStationReferencePayload,
+} from '@/features/assistant/types/assistant.types';
+import { extractInteractiveStationsFromActions } from '@/features/assistant/utils/mapActionHelpers';
 import { useAuth } from '@/features/auth';
+import { useRoutingSession } from '@/features/routing';
 import type { StationFilterState } from '@/features/stations';
 import { useMediaQuery } from '@/shared/hooks';
 import { cn } from '@/shared/lib/cn';
 import { useMapState } from '@/shared/map';
+import type { AiHighlightedStation } from '@/shared/map';
 
 const STARTER_PROMPTS = [
-  'Tìm trạm sạc nhanh ô tô gần tôi đang mở cửa',
+  'Tìm trạm sạc gần quán cafe quanh Cầu Giấy đang mở cửa',
   'Đi từ Hoàn Kiếm lên Sân bay Nội Bài bằng VinFast VF e34 còn 20% pin',
-  'Tìm trạm sạc giá tốt và nhiều chỗ trống quanh Cầu Giấy',
+  'Tìm trạm sạc giá tốt và nhiều chỗ trống quanh tôi',
   'Tìm trạm sạc xe máy điện gần khu vực Mỹ Đình',
 ];
 
@@ -43,28 +51,112 @@ export function AssistantDrawer({
   onClose,
 }: AssistantDrawerProps) {
   const { isAuthenticated, openAuthModal } = useAuth();
-  const { userLocation, selectedStationId, getViewportCenter } = useMapState();
+  const {
+    userLocation,
+    selectedStationId,
+    setSelectedStationId,
+    setIsNearbySheetOpen,
+    getViewportCenter,
+    routingOrigin,
+    routingDestination,
+    routingTab,
+    aiHighlight,
+    flyToPoint,
+  } = useMapState();
+  const { pointToPointDraft, tripPlannerDraft } = useRoutingSession();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
 
   const [inputValue, setInputValue] = useState('');
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const latestRecentStationsRef = useRef<RecentStationReferencePayload[]>([]);
 
   const { dispatchAction, dispatchActions } = useMapActionDispatcher({
     onApplyStationFilters,
   });
 
   const buildClientContext = useCallback((): ClientMapContext => {
+    let activeRoute: ActiveRouteContextPayload | null = null;
+    if (routingOrigin && routingDestination) {
+      const isTripTab = routingTab === 'trip-planner';
+      activeRoute = {
+        origin: {
+          latitude: routingOrigin.latitude,
+          longitude: routingOrigin.longitude,
+        },
+        originLabel: routingOrigin.label,
+        destination: {
+          latitude: routingDestination.latitude,
+          longitude: routingDestination.longitude,
+        },
+        destinationLabel: routingDestination.label,
+        vehicleProfile: isTripTab
+          ? tripPlannerDraft.vehicleProfile
+          : pointToPointDraft.vehicleProfile,
+        routeObjective: isTripTab ? tripPlannerDraft.routeObjective : pointToPointDraft.objective,
+        batteryCapacityKwh: tripPlannerDraft.batteryCapacityKwh,
+        currentSocPercent: tripPlannerDraft.currentSocPercent,
+        minArrivalSocPercent: tripPlannerDraft.minArrivalSocPercent,
+        targetChargeSocPercent: tripPlannerDraft.targetChargeSocPercent,
+        consumptionKwhPer100Km: tripPlannerDraft.consumptionKwhPer100Km,
+        maxVehicleChargePowerKw: tripPlannerDraft.maxVehicleChargePowerKw,
+      };
+    }
+
+    const recentStations: RecentStationReferencePayload[] =
+      aiHighlight && aiHighlight.stations.length > 0
+        ? aiHighlight.stations.slice(0, 8).map((st) => ({
+            displayIndex: st.rank,
+            stationId: st.stationId,
+            name: st.name,
+            address: st.address ?? null,
+            latitude: st.location.latitude,
+            longitude: st.location.longitude,
+          }))
+        : latestRecentStationsRef.current;
+
     return {
       userLocation,
       viewportCenter: getViewportCenter(),
       viewportBbox: activeBbox,
       selectedStationId,
+      activeRoute,
+      recentStations,
     };
-  }, [activeBbox, getViewportCenter, selectedStationId, userLocation]);
+  }, [
+    activeBbox,
+    aiHighlight,
+    getViewportCenter,
+    pointToPointDraft.objective,
+    pointToPointDraft.vehicleProfile,
+    routingDestination,
+    routingOrigin,
+    routingTab,
+    selectedStationId,
+    tripPlannerDraft.batteryCapacityKwh,
+    tripPlannerDraft.consumptionKwhPer100Km,
+    tripPlannerDraft.currentSocPercent,
+    tripPlannerDraft.maxVehicleChargePowerKw,
+    tripPlannerDraft.minArrivalSocPercent,
+    tripPlannerDraft.routeObjective,
+    tripPlannerDraft.targetChargeSocPercent,
+    tripPlannerDraft.vehicleProfile,
+    userLocation,
+  ]);
 
   const handleMapActionsReceived = useCallback(
     (actions: MapActionResponse[]) => {
+      const extracted = extractInteractiveStationsFromActions(actions);
+      if (extracted.length > 0) {
+        latestRecentStationsRef.current = extracted.slice(0, 8).map((st) => ({
+          displayIndex: st.rank,
+          stationId: st.stationId,
+          name: st.name,
+          address: st.address ?? null,
+          latitude: st.location.latitude,
+          longitude: st.location.longitude,
+        }));
+      }
       dispatchActions(actions);
     },
     [dispatchActions],
@@ -114,6 +206,25 @@ export function AssistantDrawer({
   const handleQuickPrompt = (prompt: string) => {
     setIsHistoryOpen(false);
     sendMessage(prompt);
+  };
+
+  const handleSelectStationFromChat = (station: AiHighlightedStation) => {
+    setIsNearbySheetOpen(false);
+    setSelectedStationId(station.stationId);
+    flyToPoint(station.location, { zoom: 16, offsetY: isDesktop ? 0 : 80 });
+    if (!isDesktop) {
+      onClose();
+    }
+  };
+
+  const handleRouteViaStationFromChat = (station: AiHighlightedStation) => {
+    if (isSending) {
+      return;
+    }
+    setIsHistoryOpen(false);
+    sendMessage(
+      `Lập hành trình đi qua trạm số ${station.rank} (${station.name}) trên tuyến hiện tại và kiểm tra khả thi theo mức pin.`,
+    );
   };
 
   if (!isOpen) {
@@ -264,8 +375,11 @@ export function AssistantDrawer({
                   isLatestAssistant={
                     msg.role === 'ASSISTANT' && idx === messages.length - 1
                   }
+                  hasActiveRoute={Boolean(routingOrigin && routingDestination)}
                   disabled={isSending}
                   onReplayMapAction={handleReplayAction}
+                  onSelectStation={handleSelectStationFromChat}
+                  onRouteViaStation={handleRouteViaStationFromChat}
                   onSelectFollowUp={handleQuickPrompt}
                 />
               ))

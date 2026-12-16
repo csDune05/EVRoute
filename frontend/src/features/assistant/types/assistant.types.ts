@@ -4,16 +4,43 @@ export type AssistantMessageRole = 'USER' | 'ASSISTANT';
 
 export type MapActionType =
   | 'FOCUS_STATION'
+  | 'HIGHLIGHT_STATIONS'
   | 'APPLY_STATION_FILTERS'
   | 'SHOW_POINT_TO_POINT_ROUTE'
   | 'SHOW_BEST_STATIONS'
   | 'SHOW_EV_TRIP_PLAN';
+
+export interface ActiveRouteContextPayload {
+  origin?: GeoPoint | null;
+  originLabel?: string | null;
+  destination?: GeoPoint | null;
+  destinationLabel?: string | null;
+  vehicleProfile?: string | null;
+  routeObjective?: string | null;
+  batteryCapacityKwh?: number | null;
+  currentSocPercent?: number | null;
+  minArrivalSocPercent?: number | null;
+  targetChargeSocPercent?: number | null;
+  consumptionKwhPer100Km?: number | null;
+  maxVehicleChargePowerKw?: number | null;
+}
+
+export interface RecentStationReferencePayload {
+  displayIndex: number;
+  stationId: string;
+  name: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
 
 export interface ClientMapContext {
   userLocation?: GeoPoint | null;
   viewportCenter?: GeoPoint | null;
   viewportBbox?: string | null;
   selectedStationId?: string | null;
+  activeRoute?: ActiveRouteContextPayload | null;
+  recentStations?: RecentStationReferencePayload[];
 }
 
 export interface GuestHistoryTurn {

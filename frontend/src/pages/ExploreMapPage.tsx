@@ -24,6 +24,7 @@ export function ExploreMapPage() {
     setIsNearbySheetOpen,
     isRoutingMode,
     selectedStationId,
+    aiHighlight,
   } = useMapState();
   const { isAuthenticated } = useAuth();
   const { favoriteIds } = useFavoriteStations();
@@ -82,16 +83,24 @@ export function ExploreMapPage() {
 
   const visiblePins = useMemo(() => {
     const rawPins = pinsQuery.data?.items ?? [];
-    if (!effectiveFilters.favoritesOnly) {
-      return rawPins;
+    let filtered = rawPins;
+
+    if (effectiveFilters.favoritesOnly) {
+      filtered = filtered.filter((pin) => favoriteIds.has(pin.id));
     }
 
-    return rawPins.filter((pin) => favoriteIds.has(pin.id));
-  }, [effectiveFilters.favoritesOnly, favoriteIds, pinsQuery.data?.items]);
+    if (aiHighlight && aiHighlight.filterOnly && aiHighlight.stations.length > 0) {
+      const allowedIds = new Set(aiHighlight.stations.map((station) => station.stationId));
+      filtered = filtered.filter((pin) => allowedIds.has(pin.id));
+    }
 
-  const isPinsTruncated = effectiveFilters.favoritesOnly
-    ? false
-    : (pinsQuery.data?.truncated ?? false);
+    return filtered;
+  }, [aiHighlight, effectiveFilters.favoritesOnly, favoriteIds, pinsQuery.data?.items]);
+
+  const isPinsTruncated =
+    effectiveFilters.favoritesOnly || Boolean(aiHighlight?.filterOnly)
+      ? false
+      : (pinsQuery.data?.truncated ?? false);
 
   const inViewportPinsCount = useMemo(() => {
     if (!pinsQuery.data) {

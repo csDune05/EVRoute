@@ -1,5 +1,5 @@
 import L from 'leaflet';
-import { Crosshair, X } from 'lucide-react';
+import { Crosshair, Filter, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 
@@ -14,6 +14,7 @@ import {
   latLngBoundsToBox,
 } from '@/features/stations/utils/mapViewportBounds';
 import type { GeoBoundingBox } from '@/features/stations/utils/mapViewportBounds';
+import { AiHighlightLayer } from '@/shared/components/map/AiHighlightLayer';
 import { RouteMapLayer } from '@/shared/components/map/RouteMapLayer';
 import {
   HANOI_CENTER,
@@ -193,6 +194,9 @@ export function EvMapCanvas({
     setRoutingDestination,
     flyToPoint,
     mapInstance,
+    aiHighlight,
+    setAiHighlightFilterOnly,
+    clearAiHighlight,
   } = useMapState();
 
   const selectedPin = useMemo(
@@ -299,8 +303,74 @@ export function EvMapCanvas({
           onSelectPin={handleSelectPin}
         />
 
+        <AiHighlightLayer />
+
         <RouteMapLayer />
       </MapContainer>
+
+      {aiHighlight && aiHighlight.stations.length > 0 && !mapPickTarget && (
+        <div
+          className={cn(
+            'pointer-events-none absolute inset-x-3 z-25 flex justify-center',
+            isRoutingMode
+              ? 'top-3 lg:top-auto lg:bottom-5'
+              : 'top-[164px] lg:top-auto lg:bottom-5',
+          )}
+        >
+          <div className="pointer-events-auto flex w-full max-w-[460px] flex-col gap-2 rounded-2xl border border-violet-300/90 bg-surface/95 px-3 py-2.5 shadow-lg backdrop-blur-md sm:w-auto sm:max-w-[580px] sm:flex-row sm:items-center sm:justify-between sm:py-2">
+            <div className="flex min-w-0 items-start justify-between gap-2 sm:flex-1 sm:items-center">
+              <div className="flex min-w-0 flex-1 items-start gap-1.5 text-xs font-semibold text-violet-700 sm:items-center">
+                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 sm:mt-0" aria-hidden="true" />
+                <span className="leading-snug sm:truncate">{aiHighlight.title}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={clearAiHighlight}
+                aria-label="Tắt hiển thị trạm AI gợi ý"
+                title="Đóng và hiện lại toàn bộ bản đồ"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-violet-200/80 bg-surface text-ink-secondary hover:bg-violet-50 hover:text-violet-700 cursor-pointer sm:hidden"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
+              <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800 shrink-0 whitespace-nowrap">
+                {aiHighlight.stations.length} trạm gợi ý
+              </span>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAiHighlightFilterOnly(!aiHighlight.filterOnly)}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                    aiHighlight.filterOnly
+                      ? 'border-violet-600 bg-violet-600 text-white hover:bg-violet-700'
+                      : 'border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100',
+                  )}
+                >
+                  <Filter className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>
+                    {aiHighlight.filterOnly ? 'Đang chỉ hiện trạm AI' : 'Chỉ hiện các trạm này'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={clearAiHighlight}
+                  aria-label="Tắt hiển thị trạm AI gợi ý"
+                  title="Đóng và hiện lại toàn bộ bản đồ"
+                  className="hidden sm:inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-violet-200/80 bg-surface text-ink-secondary hover:bg-violet-50 hover:text-violet-700 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {mapPickTarget && (
         <div className="pointer-events-none fixed top-4 inset-x-3 z-40 flex justify-center">

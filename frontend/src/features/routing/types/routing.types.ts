@@ -173,6 +173,7 @@ export interface EvTripPlanRequest {
   includeGeometry?: boolean;
   stationFilters?: StationCandidateFilter;
   ranking?: StationRankingPreference;
+  viaStationIds?: string[];
 }
 
 export interface TripLeg {
@@ -202,6 +203,8 @@ export interface PlannedChargingStop {
 export interface EvTripPlanResponse {
   vehicleProfile: VehicleProfileCode;
   routeObjective: RouteObjective;
+  feasible?: boolean;
+  infeasibilityReason?: string | null;
   chargingRequired: boolean;
   totalDistanceMeters: number;
   totalDrivingSeconds: number;

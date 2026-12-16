@@ -1,6 +1,8 @@
 export { MapStateContext, nextRouteFitVersion, useMapState } from '@/shared/map/mapContext';
 export type {
   ActiveRouteOverlay,
+  AiHighlightedStation,
+  AiStationHighlightState,
   ChargingStopRouteMarker,
   FlyToPointOptions,
   MapLocationPoint,

@@ -993,12 +993,19 @@ export function TripPlannerTab() {
           <div
             className={cn(
               'rounded-2xl border px-3.5 py-2.5 flex items-start gap-2.5',
-              tripPlanResult.chargingRequired
-                ? 'border-route/25 bg-route-soft/45'
-                : 'border-brand/25 bg-brand-soft/45',
+              tripPlanResult.feasible === false
+                ? 'border-status-danger/35 bg-status-danger-bg/60'
+                : tripPlanResult.chargingRequired
+                  ? 'border-route/25 bg-route-soft/45'
+                  : 'border-brand/25 bg-brand-soft/45',
             )}
           >
-            {tripPlanResult.chargingRequired ? (
+            {tripPlanResult.feasible === false ? (
+              <AlertTriangle
+                className="h-4.5 w-4.5 shrink-0 text-status-danger mt-0.5"
+                aria-hidden="true"
+              />
+            ) : tripPlanResult.chargingRequired ? (
               <Zap className="h-4.5 w-4.5 shrink-0 text-route mt-0.5" aria-hidden="true" />
             ) : (
               <CheckCircle2
@@ -1007,17 +1014,30 @@ export function TripPlannerTab() {
               />
             )}
             <div className="min-w-0">
-              <p className="ev-title-card">
-                {tripPlanResult.chargingRequired
-                  ? `Cần dừng sạc ${tripPlanResult.chargingStops.length} lần dọc đường`
-                  : 'Đủ pin đi thẳng — Không cần dừng sạc'}
+              <p
+                className={cn(
+                  'ev-title-card',
+                  tripPlanResult.feasible === false && 'text-status-danger',
+                )}
+              >
+                {tripPlanResult.feasible === false
+                  ? 'Cảnh báo: Không đủ pin cho tuyến qua trạm đã chọn'
+                  : tripPlanResult.chargingRequired
+                    ? `Cần dừng sạc ${tripPlanResult.chargingStops.length} lần dọc đường`
+                    : 'Đủ pin đi thẳng — Không cần dừng sạc'}
               </p>
-              <p className="ev-caption mt-0.5 tabular-nums">
-                Xuất phát {formatSocPercent(tripPlanResult.startingSocPercent)} → Tới đích còn{' '}
-                <strong className="text-ink-primary">
-                  {formatSocPercent(tripPlanResult.estimatedFinalArrivalSocPercent)}
-                </strong>
-              </p>
+              {tripPlanResult.feasible === false && tripPlanResult.infeasibilityReason ? (
+                <p className="mt-0.5 text-xs leading-relaxed text-status-danger/90">
+                  {tripPlanResult.infeasibilityReason}
+                </p>
+              ) : (
+                <p className="ev-caption mt-0.5 tabular-nums">
+                  Xuất phát {formatSocPercent(tripPlanResult.startingSocPercent)} → Tới đích còn{' '}
+                  <strong className="text-ink-primary">
+                    {formatSocPercent(tripPlanResult.estimatedFinalArrivalSocPercent)}
+                  </strong>
+                </p>
+              )}
             </div>
           </div>
 

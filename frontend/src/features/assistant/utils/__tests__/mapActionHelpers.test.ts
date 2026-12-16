@@ -4,6 +4,8 @@ import {
   extractBestStationResult,
   extractEvTripPlanResult,
   extractGeoPoint,
+  extractHighlightStationsPayload,
+  extractInteractiveStationsFromActions,
   extractPointToPointResult,
   parsePriorityPreset,
   parseStationFilterPatch,
@@ -63,5 +65,39 @@ describe('mapActionHelpers', () => {
 
     expect(extractEvTripPlanResult({ tripPlanResult: { legs: [] } })).not.toBeNull();
     expect(extractEvTripPlanResult({})).toBeNull();
+  });
+
+  it('extracts HIGHLIGHT_STATIONS payload and interactive stations across actions', () => {
+    const highlightPayload = {
+      reason: 'NEAR_AMENITY',
+      title: 'Trạm sạc gần quán cafe',
+      filterOnlyDefault: true,
+      stations: [
+        {
+          rank: 1,
+          stationId: '11111111-1111-1111-1111-111111111111',
+          name: 'VinFast Duy Tân',
+          address: 'Cầu Giấy, Hà Nội',
+          location: { latitude: 21.0301, longitude: 105.7832 },
+          badgeText: 'Gần Highlands Coffee (~120m)',
+        },
+      ],
+    };
+
+    const parsed = extractHighlightStationsPayload(highlightPayload);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.filterOnlyDefault).toBe(true);
+    expect(parsed?.stations).toHaveLength(1);
+    expect(parsed?.stations[0].badgeText).toBe('Gần Highlands Coffee (~120m)');
+
+    const interactive = extractInteractiveStationsFromActions([
+      {
+        type: 'HIGHLIGHT_STATIONS',
+        label: 'Highlight 1 trạm',
+        payload: highlightPayload,
+      },
+    ]);
+    expect(interactive).toHaveLength(1);
+    expect(interactive[0].stationId).toBe('11111111-1111-1111-1111-111111111111');
   });
 });

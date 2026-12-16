@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, MapPin, Navigation, Sparkles } from 'lucide-react';
+import { AlertCircle, CheckCircle2, MapPin, Navigation, Route, Sparkles } from 'lucide-react';
 import { useMemo } from 'react';
 
 import type { MapActionResponse, UiChatMessage } from '@/features/assistant/types/assistant.types';
@@ -7,13 +7,18 @@ import {
   parseInlineSegments,
 } from '@/features/assistant/utils/assistantFormatting';
 import type { TextInlineSegment } from '@/features/assistant/utils/assistantFormatting';
+import { extractInteractiveStationsFromActions } from '@/features/assistant/utils/mapActionHelpers';
 import { cn } from '@/shared/lib/cn';
+import type { AiHighlightedStation } from '@/shared/map';
 
 export interface AssistantMessageBubbleProps {
   message: UiChatMessage;
   isLatestAssistant: boolean;
+  hasActiveRoute?: boolean;
   disabled?: boolean;
   onReplayMapAction: (action: MapActionResponse) => void;
+  onSelectStation?: (station: AiHighlightedStation) => void;
+  onRouteViaStation?: (station: AiHighlightedStation) => void;
   onSelectFollowUp: (prompt: string) => void;
 }
 
@@ -50,8 +55,11 @@ function renderInlineSegments(segments: TextInlineSegment[]) {
 export function AssistantMessageBubble({
   message,
   isLatestAssistant,
+  hasActiveRoute = false,
   disabled = false,
   onReplayMapAction,
+  onSelectStation,
+  onRouteViaStation,
   onSelectFollowUp,
 }: AssistantMessageBubbleProps) {
   const isUser = message.role === 'USER';
@@ -59,6 +67,14 @@ export function AssistantMessageBubble({
     () => (isUser ? [] : parseAssistantReplyBlocks(message.content)),
     [isUser, message.content],
   );
+  const interactiveStationsByRank = useMemo(() => {
+    if (isUser || message.mapActions.length === 0) {
+      return new Map<number, AiHighlightedStation>();
+    }
+    const stations = extractInteractiveStationsFromActions(message.mapActions);
+
+    return new Map(stations.map((station) => [station.rank, station]));
+  }, [isUser, message.mapActions]);
 
   if (isUser) {
     return (
@@ -115,6 +131,11 @@ export function AssistantMessageBubble({
 
           if (block.type === 'group') {
             const { item } = block;
+            const parsedBadgeRank = item.badge ? Number.parseInt(item.badge, 10) : Number.NaN;
+            const linkedStation = Number.isInteger(parsedBadgeRank)
+              ? (interactiveStationsByRank.get(parsedBadgeRank) ?? null)
+              : null;
+
             return (
               <div
                 key={blockIndex}
@@ -146,6 +167,33 @@ export function AssistantMessageBubble({
                         </p>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {linkedStation && (onSelectStation || (hasActiveRoute && onRouteViaStation)) && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2">
+                    {onSelectStation && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectStation(linkedStation)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-brand/25 bg-brand-soft/60 px-2 py-1 text-[11px] font-semibold text-brand hover:bg-brand-soft transition-colors cursor-pointer"
+                      >
+                        <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>Xem trên bản đồ</span>
+                      </button>
+                    )}
+
+                    {hasActiveRoute && onRouteViaStation && (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => onRouteViaStation(linkedStation)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-route/30 bg-route-soft/60 px-2 py-1 text-[11px] font-semibold text-route hover:bg-route-soft transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <Route className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>Ghé trạm này</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -221,17 +269,25 @@ export function AssistantMessageBubble({
               action.type === 'SHOW_POINT_TO_POINT_ROUTE' ||
               action.type === 'SHOW_BEST_STATIONS' ||
               action.type === 'SHOW_EV_TRIP_PLAN';
+            const isHighlight = action.type === 'HIGHLIGHT_STATIONS';
 
             return (
               <button
                 key={`${action.type}-${index}`}
                 type="button"
                 onClick={() => onReplayMapAction(action)}
-                className="flex w-full items-center justify-between gap-2 rounded-xl border border-brand/25 bg-brand-soft/60 px-3 py-2 text-left text-xs font-semibold text-brand hover:bg-brand-soft transition-colors cursor-pointer"
+                className={cn(
+                  'flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer',
+                  isHighlight
+                    ? 'border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100'
+                    : 'border-brand/25 bg-brand-soft/60 text-brand hover:bg-brand-soft',
+                )}
               >
                 <span className="flex items-center gap-2 min-w-0">
                   {isRoute ? (
                     <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : isHighlight ? (
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   ) : (
                     <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   )}
