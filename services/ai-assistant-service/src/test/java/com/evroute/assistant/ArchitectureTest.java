@@ -93,6 +93,5 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule jpaEntitiesMustResideInInfrastructurePersistenceEntity = classes()
             .that().areAnnotatedWith(Entity.class)
-            .should().resideInAPackage("..infrastructure.persistence.entity..")
-            .allowEmptyShould(true);
+            .should().resideInAPackage("..infrastructure.persistence.entity..");
 }

@@ -9,6 +9,13 @@ public enum CommonErrorCode implements ErrorCode {
             "Dữ liệu yêu cầu không hợp lệ",
             "Một hoặc nhiều tham số gửi lên không hợp lệ."
     ),
+    UNAUTHORIZED(
+            "UNAUTHORIZED",
+            401,
+            "https://evroute.vn/problems/unauthorized",
+            "Chưa xác thực người dùng",
+            "Vui lòng đăng nhập để tiếp tục."
+    ),
     SERVICE_UNAVAILABLE(
             "SERVICE_UNAVAILABLE",
             503,
