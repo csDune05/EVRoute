@@ -2,7 +2,11 @@ import { AlertCircle, CheckCircle2, MapPin, Navigation, Sparkles } from 'lucide-
 import { useMemo } from 'react';
 
 import type { MapActionResponse, UiChatMessage } from '@/features/assistant/types/assistant.types';
-import { parseAssistantReplyBlocks } from '@/features/assistant/utils/assistantFormatting';
+import {
+  parseAssistantReplyBlocks,
+  parseInlineSegments,
+} from '@/features/assistant/utils/assistantFormatting';
+import type { TextInlineSegment } from '@/features/assistant/utils/assistantFormatting';
 import { cn } from '@/shared/lib/cn';
 
 export interface AssistantMessageBubbleProps {
@@ -11,6 +15,36 @@ export interface AssistantMessageBubbleProps {
   disabled?: boolean;
   onReplayMapAction: (action: MapActionResponse) => void;
   onSelectFollowUp: (prompt: string) => void;
+}
+
+function renderInlineSegments(segments: TextInlineSegment[]) {
+  return segments.map((seg, idx) => {
+    switch (seg.type) {
+      case 'bold':
+        return (
+          <strong key={idx} className="font-semibold text-ink-primary">
+            {seg.content}
+          </strong>
+        );
+      case 'italic':
+        return (
+          <em key={idx} className="italic text-ink-secondary">
+            {seg.content}
+          </em>
+        );
+      case 'code':
+        return (
+          <span
+            key={idx}
+            className="rounded bg-surface-subtle px-1 py-0.5 text-[11px] font-medium text-ink-secondary"
+          >
+            {seg.content}
+          </span>
+        );
+      default:
+        return <span key={idx}>{seg.content}</span>;
+    }
+  });
 }
 
 export function AssistantMessageBubble({
@@ -66,30 +100,115 @@ export function AssistantMessageBubble({
         </div>
       )}
 
-      <div className="w-full rounded-2xl rounded-tl-md border border-border bg-canvas px-3.5 py-3 text-[13px] leading-relaxed text-ink-primary space-y-1.5">
+      <div className="w-full rounded-2xl rounded-tl-md border border-border bg-canvas px-3 py-3 text-[13px] leading-relaxed text-ink-primary space-y-2">
         {blocks.map((block, blockIndex) => {
-          const inlineContent = block.segments.map((seg, segIndex) =>
-            seg.type === 'bold' ? (
-              <strong key={segIndex} className="font-semibold text-ink-primary">
-                {seg.content}
-              </strong>
-            ) : (
-              <span key={segIndex}>{seg.content}</span>
-            ),
-          );
+          if (block.type === 'heading') {
+            return (
+              <p
+                key={blockIndex}
+                className="pt-0.5 text-[13px] font-bold text-ink-primary leading-snug"
+              >
+                {renderInlineSegments(block.segments)}
+              </p>
+            );
+          }
+
+          if (block.type === 'group') {
+            const { item } = block;
+            return (
+              <div
+                key={blockIndex}
+                className="rounded-xl border border-border/80 bg-surface px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-1.5"
+              >
+                <div className="flex items-start gap-2">
+                  {item.badge ? (
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
+                      {item.badge}
+                    </span>
+                  ) : (
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
+                  )}
+                  <p className="min-w-0 flex-1 text-[13px] font-semibold text-ink-primary leading-snug break-words">
+                    {renderInlineSegments(item.titleSegments)}
+                  </p>
+                </div>
+
+                {item.children.length > 0 && (
+                  <div className="space-y-1 border-t border-border/60 pt-1.5 pl-2">
+                    {item.children.map((childSegments, childIndex) => (
+                      <div
+                        key={childIndex}
+                        className="flex items-start gap-2 text-[12px] leading-snug text-ink-secondary"
+                      >
+                        <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-ink-muted/70" />
+                        <p className="min-w-0 flex-1 break-words">
+                          {renderInlineSegments(childSegments)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          if (block.type === 'table') {
+            return (
+              <div
+                key={blockIndex}
+                className="overflow-x-auto rounded-xl border border-border/80 bg-surface"
+              >
+                <table className="w-full border-collapse text-left text-[11.5px]">
+                  <thead className="bg-surface-subtle text-ink-secondary">
+                    <tr>
+                      {block.headers.map((header, hIdx) => (
+                        <th key={hIdx} className="px-2.5 py-1.5 font-semibold whitespace-nowrap">
+                          {renderInlineSegments(parseInlineSegments(header))}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {block.rows.map((row, rIdx) => (
+                      <tr key={rIdx}>
+                        {row.map((cell, cIdx) => (
+                          <td key={cIdx} className="px-2.5 py-1.5 align-top text-ink-primary">
+                            {renderInlineSegments(parseInlineSegments(cell))}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          }
 
           if (block.type === 'bullet') {
             return (
-              <div key={blockIndex} className="flex items-start gap-2">
+              <div key={blockIndex} className="flex items-start gap-2 pl-0.5">
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-                <p className="min-w-0 flex-1 break-words">{inlineContent}</p>
+                <p className="min-w-0 flex-1 break-words">
+                  {renderInlineSegments(block.segments)}
+                </p>
+              </div>
+            );
+          }
+
+          if (block.type === 'note') {
+            return (
+              <div
+                key={blockIndex}
+                className="rounded-xl border border-border/70 bg-surface-subtle/70 px-2.5 py-2 text-[11.5px] leading-relaxed text-ink-secondary"
+              >
+                {renderInlineSegments(block.segments)}
               </div>
             );
           }
 
           return (
             <p key={blockIndex} className="break-words">
-              {inlineContent}
+              {renderInlineSegments(block.segments)}
             </p>
           );
         })}

@@ -30,8 +30,8 @@ export function AssistantFloatingTrigger({
         'hover:bg-brand-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40',
         'h-11 px-3.5 text-xs font-semibold',
         isRoutingMode
-          ? 'right-3 bottom-40 lg:bottom-auto lg:top-16 lg:right-4'
-          : 'left-3 bottom-20 lg:left-auto lg:bottom-auto lg:top-16 lg:right-4',
+          ? 'right-3 bottom-40 lg:bottom-auto lg:top-[76px] lg:right-4'
+          : 'left-3 bottom-20 lg:left-auto lg:bottom-auto lg:top-[76px] lg:right-4',
       )}
     >
       <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />

@@ -126,7 +126,7 @@ export function AssistantDrawer({
       className={cn(
         'fixed z-35 flex flex-col border border-border/90 bg-surface shadow-2xl overflow-hidden',
         'inset-x-0 bottom-0 max-h-[82dvh] rounded-t-3xl pb-[env(safe-area-inset-bottom)]',
-        'lg:inset-x-auto lg:top-16 lg:bottom-4 lg:right-4 lg:w-[390px] lg:max-h-none lg:rounded-2xl lg:pb-0',
+        'lg:inset-x-auto lg:top-[76px] lg:bottom-4 lg:right-4 lg:w-[390px] lg:max-h-none lg:rounded-2xl lg:pb-0',
       )}
     >
       {/* Header */}
