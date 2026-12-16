@@ -87,7 +87,8 @@ class GeminiLlmClientTest {
                             "functionCall": {
                               "name": "find_best_stations",
                               "args": {"radiusKm": 5, "vehicleType": "CAR"}
-                            }
+                            },
+                            "thoughtSignature": "sig-gemini-35"
                           }
                         ]
                       }
@@ -103,6 +104,7 @@ class GeminiLlmClientTest {
         assertThat(response.hasToolCalls()).isTrue();
         assertThat(response.toolCalls()).hasSize(1);
         assertThat(response.toolCalls().getFirst().name()).isEqualTo("find_best_stations");
+        assertThat(response.toolCalls().getFirst().thoughtSignature()).isEqualTo("sig-gemini-35");
         assertThat(response.toolCalls().getFirst().arguments())
                 .containsEntry("radiusKm", 5)
                 .containsEntry("vehicleType", "CAR");

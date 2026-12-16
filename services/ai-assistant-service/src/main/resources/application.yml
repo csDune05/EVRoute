@@ -43,7 +43,7 @@ evroute:
       routing-service-url: ${ROUTING_SERVICE_URL:http://localhost:5002}
       iam-service-url: ${IAM_SERVICE_URL:http://localhost:5003}
       connect-timeout: ${ASSISTANT_UPSTREAM_CONNECT_TIMEOUT:3s}
-      read-timeout: ${ASSISTANT_UPSTREAM_READ_TIMEOUT:12s}
+      read-timeout: ${ASSISTANT_UPSTREAM_READ_TIMEOUT:25s}
     llm:
       primary-provider: ${LLM_PRIMARY_PROVIDER:gemini}
       fallback-order: ${LLM_FALLBACK_ORDER:gemini,groq}
@@ -54,11 +54,11 @@ evroute:
       gemini:
         base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
         api-key: ${GEMINI_API_KEY:}
-        model: ${GEMINI_MODEL:gemini-2.5-flash}
+        model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
       groq:
         base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
         api-key: ${GROQ_API_KEY:}
-        model: ${GROQ_MODEL:llama-3.3-70b-versatile}
+        model: ${GROQ_MODEL:openai/gpt-oss-120b}
       openrouter:
         base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
         api-key: ${OPENROUTER_API_KEY:}

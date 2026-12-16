@@ -35,12 +35,14 @@ This document defines the concrete runtime architecture of **EVRoute** — an el
 | **Charging Infrastructure Service** | Authoritative station catalog, connectors, swap cabinets, pricing, availability, statistics, admin CRUD & station image upload/delete (MinIO), transactional outbox relay, internal snapshot sync | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, PostGIS, Spring Kafka, MinIO SDK | `5001` | Internal (`evroute-net` only) |
 | **Routing Service** | Road-graph routing (`CAR`, `MOTORCYCLE`), `pgr_bdDijkstra`, `1-to-Many pgr_dijkstraCost`, dynamic weighted multi-criteria station ranking, EV battery trip planning, Kafka read-model consumer | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, PostGIS, pgRouting 4.0, Spring Kafka | `5002` | Internal (`evroute-net` only) |
 | **IAM Service** | User & Admin authentication (JWT Access + rotated SHA-256 Refresh Tokens), profile & password management, personal EV vehicles, favorite stations, admin user governance | Java 21, Spring Boot 4.2, Spring Data JPA, JDBC, BCrypt, JJWT | `5003` | Internal (`evroute-net` only) |
+| **EVRoute AI Assistant Service** | Natural-language EV assistant with Multi-Provider LLM Failover (Gemini → Groq → OpenRouter), 7 ACL tool-calls to real backend services, GeoJSON payload split (`mapActions` for live map sync), per-IP/user rate limiting, conversation history | Java 21, Spring Boot 4.2, Spring Data JPA, RestClient, Jackson 3 | `5004` | Internal (`evroute-net` only) |
 | **MinIO Object Storage** | S3-compatible object storage for station images (bucket `evroute-stations`, persistent volume `evroute-minio-data`) | `pgsty/minio` | `9000` (internal S3) / `9001` (host Console) | S3 internal (`evroute-net`), Console `localhost:9001` |
 | **Apache Kafka (KRaft)** | Asynchronous event backbone carrying station profile (compacted) and availability (3-day retention) streams | Apache Kafka `3.9.0` (KRaft, no ZooKeeper) | `29092` (internal) / `9092` (host dev) | Internal + dev localhost |
 | **Kafka UI** *(optional `tools` profile)* | Inspect topics, partitions, consumer-group lag, and message payloads during development | `provectuslabs/kafka-ui` | `8090` | Local dev (`--profile tools`) |
 | **Charging DB (`evroute_charging_infrastructure`)** | Stores stations, services, connectors, swap capabilities, prices, opening hours, administrative areas, and `public.outbox_events` | PostgreSQL 18 + PostGIS 3.6 | `5432` | Private DB |
 | **Routing DB (`evroute_routing`)** | Stores `routing.vehicle_profile`, `routing.road_node` (`580k+`), `routing.road_edge` (`703k+`), `routing.road_edge_profile` (`1.4M+`, `is_main_component`), and `routing.station_read_model` | PostgreSQL 18 + PostGIS 3.6 + pgRouting 4.0 | `5432` | Private DB |
 | **IAM DB (`evroute_iam`)** | Stores `users`, `refresh_tokens`, `user_vehicles`, and `user_favorite_stations` | PostgreSQL 18 | `5432` | Private DB |
+| **Assistant DB (`evroute_assistant`)** | Stores `conversations` and `chat_messages` (with native JSONB `tool_traces_json`, `map_actions_json`, `suggested_follow_ups_json`) | PostgreSQL 18 | `5432` | Private DB |
 
 ---
 
@@ -77,6 +79,8 @@ This document defines the concrete runtime architecture of **EVRoute** — an el
 | `/routing/swagger-ui/**`, `/v3/api-docs/**` | `routing-service:5002` | `/swagger-ui/**`, `/v3/api-docs/**` | Rewritten with `X-Forwarded-Prefix` |
 | `/iam/api/**` | `iam-service:5003` | `/api/**` | `StripPrefix=1`, JWT RBAC (`/users/me/**` → auth, `/admin/**` → `ADMIN`) |
 | `/iam/swagger-ui/**`, `/v3/api-docs/**` | `iam-service:5003` | `/swagger-ui/**`, `/v3/api-docs/**` | Rewritten with `X-Forwarded-Prefix` |
+| `/assistant/api/**` | `ai-assistant-service:5004` | `/api/**` | `StripPrefix=1`, `45s` read-timeout, Guest+User on `/chat`, Auth required on `/conversations/**` |
+| `/assistant/swagger-ui/**`, `/v3/api-docs/**` | `ai-assistant-service:5004` | `/swagger-ui/**`, `/v3/api-docs/**` | Rewritten with `X-Forwarded-Prefix` |
 | `/media/**` *(GET, HEAD only)* | `minio:9000` | `/evroute-stations/**` | Public read-only station media proxy (`StripPrefix=1`, `PrefixPath=/evroute-stations`, strips `Authorization` & `Origin`) |
 | `/internal/**` *(any prefix)* | *Blocked* | *403 Forbidden* | Never exposed externally |
 

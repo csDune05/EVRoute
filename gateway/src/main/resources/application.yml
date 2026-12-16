@@ -16,7 +16,7 @@ spring:
   http:
     clients:
       connect-timeout: ${GATEWAY_CONNECT_TIMEOUT:3s}
-      read-timeout: ${GATEWAY_READ_TIMEOUT:10s}
+      read-timeout: ${GATEWAY_READ_TIMEOUT:45s}
   cloud:
     gateway:
       server:
@@ -78,6 +78,24 @@ spring:
               uri: ${IAM_SERVICE_URL:http://localhost:5003}
               predicates:
                 - Path=/iam/swagger-ui.html,/iam/swagger-ui/**,/iam/v3/api-docs,/iam/v3/api-docs/**
+              filters:
+                - StripPrefix=1
+            - id: assistant-api
+              uri: ${ASSISTANT_SERVICE_URL:http://localhost:5004}
+              predicates:
+                - Path=/assistant/api/**
+              filters:
+                - StripPrefix=1
+                - RemoveRequestHeader=Origin
+                - RemoveResponseHeader=Access-Control-Allow-Origin
+                - RemoveResponseHeader=Access-Control-Allow-Credentials
+                - RemoveResponseHeader=Access-Control-Allow-Methods
+                - RemoveResponseHeader=Access-Control-Allow-Headers
+                - RemoveResponseHeader=Access-Control-Expose-Headers
+            - id: assistant-docs
+              uri: ${ASSISTANT_SERVICE_URL:http://localhost:5004}
+              predicates:
+                - Path=/assistant/swagger-ui.html,/assistant/swagger-ui/**,/assistant/v3/api-docs,/assistant/v3/api-docs/**
               filters:
                 - StripPrefix=1
             - id: station-media-public

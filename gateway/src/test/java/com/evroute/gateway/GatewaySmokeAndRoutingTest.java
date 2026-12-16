@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -46,6 +47,7 @@ class GatewaySmokeAndRoutingTest {
 
     private static HttpServer stubChargingServer;
     private static HttpServer stubIamServer;
+    private static HttpServer stubAssistantServer;
     private static HttpServer stubMinioServer;
     private static int unreachablePort;
     private static final AtomicReference<String> LAST_UPSTREAM_PATH = new AtomicReference<>();
@@ -141,6 +143,35 @@ class GatewaySmokeAndRoutingTest {
         });
         stubMinioServer.start();
 
+        stubAssistantServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        stubAssistantServer.createContext("/api/v1/chat", exchange -> {
+            LAST_UPSTREAM_PATH.set(exchange.getRequestURI().getPath());
+            LAST_UPSTREAM_USER_ID.set(exchange.getRequestHeaders().getFirst("X-User-Id"));
+            LAST_UPSTREAM_USER_ROLE.set(exchange.getRequestHeaders().getFirst("X-User-Role"));
+
+            byte[] payload = "{\"reply\":\"Xin chào từ EVRoute AI\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+            exchange.sendResponseHeaders(200, payload.length);
+
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(payload);
+            }
+        });
+        stubAssistantServer.createContext("/api/v1/conversations", exchange -> {
+            LAST_UPSTREAM_PATH.set(exchange.getRequestURI().getPath());
+            LAST_UPSTREAM_USER_ID.set(exchange.getRequestHeaders().getFirst("X-User-Id"));
+            LAST_UPSTREAM_USER_ROLE.set(exchange.getRequestHeaders().getFirst("X-User-Role"));
+
+            byte[] payload = "[]".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+            exchange.sendResponseHeaders(200, payload.length);
+
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(payload);
+            }
+        });
+        stubAssistantServer.start();
+
         try (ServerSocket socket = new ServerSocket(0)) {
             unreachablePort = socket.getLocalPort();
         }
@@ -157,6 +188,9 @@ class GatewaySmokeAndRoutingTest {
         if (stubMinioServer != null) {
             stubMinioServer.stop(0);
         }
+        if (stubAssistantServer != null) {
+            stubAssistantServer.stop(0);
+        }
     }
 
     @DynamicPropertySource
@@ -167,6 +201,8 @@ class GatewaySmokeAndRoutingTest {
                 () -> "http://127.0.0.1:" + unreachablePort);
         registry.add("IAM_SERVICE_URL",
                 () -> "http://127.0.0.1:" + stubIamServer.getAddress().getPort());
+        registry.add("ASSISTANT_SERVICE_URL",
+                () -> "http://127.0.0.1:" + stubAssistantServer.getAddress().getPort());
         registry.add("MINIO_URL",
                 () -> "http://127.0.0.1:" + stubMinioServer.getAddress().getPort());
         registry.add("MINIO_BUCKET", () -> "evroute-stations");
@@ -314,6 +350,41 @@ class GatewaySmokeAndRoutingTest {
         assertThat(LAST_UPSTREAM_PATH.get()).isEqualTo("/evroute-stations/stations/123/photo.jpg");
         assertThat(LAST_UPSTREAM_ORIGIN.get()).isNull();
         assertThat(LAST_UPSTREAM_AUTH.get()).isNull();
+    }
+
+    @Test
+    void assistantRoutes_shouldAllowGuestChatWithStrippedSpoofingAndRequireAuthForConversations() throws Exception {
+        UUID userId = UUID.randomUUID();
+        String userJwt = issueTestToken(userId, "driver@evroute.vn", "USER");
+
+        LAST_UPSTREAM_USER_ID.set("dirty");
+        mockMvc.perform(post("/assistant/api/v1/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-User-Id", userId.toString())
+                        .content("{\"message\":\"Tìm trạm sạc gần Cầu Giấy\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reply").value("Xin chào từ EVRoute AI"));
+        assertThat(LAST_UPSTREAM_PATH.get()).isEqualTo("/api/v1/chat");
+        assertThat(LAST_UPSTREAM_USER_ID.get()).isNull();
+
+        mockMvc.perform(post("/assistant/api/v1/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userJwt)
+                        .content("{\"message\":\"Dùng xe của tôi\"}"))
+                .andExpect(status().isOk());
+        assertThat(LAST_UPSTREAM_USER_ID.get()).isEqualTo(userId.toString());
+        assertThat(LAST_UPSTREAM_USER_ROLE.get()).isEqualTo("USER");
+
+        mockMvc.perform(get("/assistant/api/v1/conversations"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_REQUIRED"));
+
+        mockMvc.perform(get("/assistant/api/v1/conversations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userJwt))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+        assertThat(LAST_UPSTREAM_PATH.get()).isEqualTo("/api/v1/conversations");
+        assertThat(LAST_UPSTREAM_USER_ID.get()).isEqualTo(userId.toString());
     }
 
     @Test

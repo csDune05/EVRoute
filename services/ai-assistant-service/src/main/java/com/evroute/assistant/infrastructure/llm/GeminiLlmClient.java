@@ -142,8 +142,11 @@ public class GeminiLlmClient implements LlmProviderClient {
                     JsonNode callNode = part.get("functionCall");
                     String name = callNode.path("name").asString("");
                     Map<String, Object> args = readArgsMap(callNode.get("args"));
+                    String thoughtSig = part.hasNonNull("thoughtSignature")
+                            ? part.get("thoughtSignature").asString(null)
+                            : null;
                     if (!name.isBlank()) {
-                        toolCalls.add(new LlmToolCall("gemini-" + UUID.randomUUID(), name, args));
+                        toolCalls.add(new LlmToolCall("gemini-" + UUID.randomUUID(), name, args, thoughtSig));
                     }
                 }
             }
@@ -171,12 +174,15 @@ public class GeminiLlmClient implements LlmProviderClient {
                     parts.add(Map.of("text", msg.content()));
                 }
                 for (LlmToolCall call : msg.toolCalls()) {
-                    parts.add(Map.of(
-                            "functionCall", Map.of(
-                                    "name", call.name(),
-                                    "args", call.arguments()
-                            )
+                    Map<String, Object> fnPart = new LinkedHashMap<>();
+                    fnPart.put("functionCall", Map.of(
+                            "name", call.name(),
+                            "args", call.arguments()
                     ));
+                    if (call.thoughtSignature() != null && !call.thoughtSignature().isBlank()) {
+                        fnPart.put("thoughtSignature", call.thoughtSignature());
+                    }
+                    parts.add(fnPart);
                 }
                 if (!parts.isEmpty()) {
                     contents.add(Map.of("role", "model", "parts", parts));

@@ -44,6 +44,7 @@ public class RoutingServiceClient {
         String raw = restClient.post()
                 .uri(url)
                 .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
                 .header(TraceConstants.TRACE_ID_HEADER, traceId != null ? traceId : TraceConstants.generateTraceId())
                 .body(requestBody)
                 .retrieve()

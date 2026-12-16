@@ -43,8 +43,8 @@ public record AssistantProperties(
                         Duration.ofSeconds(25),
                         0.2,
                         1024,
-                        new ProviderConfig("https://generativelanguage.googleapis.com", "", "gemini-2.5-flash"),
-                        new ProviderConfig("https://api.groq.com/openai/v1", "", "llama-3.3-70b-versatile"),
+                        new ProviderConfig("https://generativelanguage.googleapis.com", "", "gemini-3.5-flash-lite"),
+                        new ProviderConfig("https://api.groq.com/openai/v1", "", "openai/gpt-oss-120b"),
                         new ProviderConfig("https://openrouter.ai/api/v1", "", "google/gemini-2.0-flash-exp:free")
                 )
                 : llm;

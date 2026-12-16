@@ -3,6 +3,7 @@ package com.evroute.assistant.infrastructure.client;
 import com.evroute.assistant.common.constants.TraceConstants;
 import com.evroute.assistant.infrastructure.config.AssistantProperties;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -127,6 +128,7 @@ public class ChargingServiceClient {
     private JsonNode getJson(URI uri, String traceId) {
         String raw = restClient.get()
                 .uri(uri)
+                .accept(MediaType.APPLICATION_JSON)
                 .header(TraceConstants.TRACE_ID_HEADER, traceId != null ? traceId : TraceConstants.generateTraceId())
                 .retrieve()
                 .body(String.class);

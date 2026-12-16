@@ -173,7 +173,9 @@ public class JwtAuthAndRbacFilter extends OncePerRequestFilter {
         String normalized = uri.toLowerCase(Locale.ROOT);
         return normalized.equals("/iam/api/v1/users/me")
                 || normalized.startsWith("/iam/api/v1/users/me/")
-                || normalized.equals("/iam/api/v1/auth/logout-all");
+                || normalized.equals("/iam/api/v1/auth/logout-all")
+                || normalized.equals("/assistant/api/v1/conversations")
+                || normalized.startsWith("/assistant/api/v1/conversations/");
     }
 
     private record VerifiedIdentity(String userId, String email, String role) {
