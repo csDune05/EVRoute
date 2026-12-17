@@ -5,7 +5,8 @@
 #   3. Optional Kafka UI: docker compose --profile tools up -d
 #
 # Network policy:
-#   - API Gateway (:8080) is the single external HTTP entry point.
+#   - Frontend (:3000 -> Nginx :80) serves the React SPA and calls API Gateway (:8080).
+#   - API Gateway (:8080) is the single external HTTP entry point for all APIs and /media/**.
 #   - Backend microservices (:5001, :5002, :5003, :5004) stay isolated inside `evroute-net`.
 #   - Kafka exposes :9092 on localhost for local service development and :29092 inside `evroute-net`.
 
@@ -274,6 +275,29 @@ services:
       interval: 15s
       timeout: 5s
       start_period: 30s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - evroute-net
+
+  # ─── Frontend SPA (React 19 + Vite 8 served by Nginx on host :3000) ───
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${FRONTEND_API_BASE_URL:-http://localhost:8080}
+    container_name: evroute-frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
       retries: 3
     restart: unless-stopped
     networks:

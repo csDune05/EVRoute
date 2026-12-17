@@ -79,7 +79,7 @@ flowchart TB
 
 | Thành phần | Vai trò chính | Công nghệ | Cổng | Phạm vi truy cập |
 |---|---|---|---|---|
-| **Frontend** (`frontend/`) | Giao diện bản đồ, định tuyến, thống kê, trợ lý AI & bảng quản trị | React 19, TypeScript, Vite 8, Tailwind CSS v4, Leaflet, TanStack Query, Recharts | `5173` | Client-side |
+| **Frontend** (`frontend/`) | Giao diện bản đồ, định tuyến, thống kê, trợ lý AI & bảng quản trị | React 19, TypeScript, Vite 8, Tailwind CSS v4, Leaflet, TanStack Query, Recharts, Nginx | `3000` (Docker) / `5173` (dev) | Công khai (`host:3000`) |
 | **API Gateway** (`gateway/`) | Điểm vào HTTP duy nhất, JWT RBAC, CORS tập trung, `X-Trace-Id`, chặn `/internal/**`, proxy `/media/**` | Java 21, Spring Boot 4.2, Spring Cloud Gateway WebMVC, JJWT | `8080` | Công khai (`host:8080`) |
 | **Charging Infrastructure Service** | Danh mục trạm, cổng sạc/tủ đổi pin, giá, khả dụng, thống kê, quản trị CRUD & ảnh MinIO, Outbox Relay | Java 21, Spring Boot 4.2, JPA + JDBC, PostGIS, Spring Kafka, MinIO SDK | `5001` | Nội bộ (`evroute-net`) |
 | **Routing Service** | Snap KNN, `pgr_bdDijkstra`, `1-to-Many pgr_dijkstraCost`, chấm điểm đa tiêu chí, lập chuyến đi theo pin, Kafka Read-Model Consumer | Java 21, Spring Boot 4.2, JPA + JDBC, PostGIS, pgRouting 4.0, Spring Kafka | `5002` | Nội bộ (`evroute-net`) |
@@ -135,7 +135,7 @@ Sao chép file mẫu thành `.env` ở thư mục gốc và điền thông tin D
 Copy-Item .env.example .env
 ```
 
-### 2. Khởi chạy toàn bộ Backend, Kafka & MinIO bằng Docker
+### 2. Khởi chạy toàn bộ hệ thống (Frontend, Backend, Kafka & MinIO) bằng 1 lệnh Docker
 ```powershell
 docker compose up --build -d
 ```
@@ -145,13 +145,15 @@ docker compose up --build -d
 docker compose --profile tools up -d
 ```
 
-Kiểm tra trạng thái các container & Gateway:
+Kiểm tra trạng thái các container & mở ứng dụng:
 ```powershell
 docker compose ps
 curl http://localhost:8080/health
 ```
+- Mở giao diện EVRoute chạy trong Docker tại: **`http://localhost:3000`**
 
-### 3. Khởi chạy Frontend
+### 3. (Tùy chọn) Chạy Frontend chế độ dev local có Hot-Reload (HMR)
+Nếu đang chỉnh sửa giao diện và muốn hot-reload nhanh trên cổng `:5173` (không xung đột cổng `:3000` của Docker):
 ```powershell
 cd frontend
 npm install
@@ -164,7 +166,8 @@ Mở trình duyệt tại: `http://localhost:5173`
 
 | Dịch vụ / Giao diện | URL |
 |---|---|
-| **Frontend App** | `http://localhost:5173` |
+| **Frontend App (Docker)** | `http://localhost:3000` |
+| **Frontend App (Dev HMR)** | `http://localhost:5173` |
 | **API Gateway Health** | `http://localhost:8080/health` |
 | **Charging Service Swagger UI** | `http://localhost:8080/charging-infrastructure/swagger-ui/index.html` |
 | **Routing Service Swagger UI** | `http://localhost:8080/routing/swagger-ui/index.html` |
@@ -215,7 +218,12 @@ npm run build
 ---
 
 ## Thành viên thực hiện
-Đỗ Văn Dũng
+
+| Họ và tên | Mã sinh viên | Vai trò | Đóng góp chính |
+|---|---|---|---|
+| *(Cập nhật)* | | | |
+
+---
 
 ## Giấy phép
 
