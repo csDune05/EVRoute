@@ -221,7 +221,7 @@ npm run build
 
 | Họ và tên | Mã sinh viên | Vai trò | Đóng góp chính |
 |---|---|---|---|
-| *(Cập nhật)* | | | |
+| Đỗ Văn Dũng | | | |
 
 ---
 
