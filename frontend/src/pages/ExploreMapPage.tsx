@@ -4,12 +4,12 @@ import { AssistantDrawer, AssistantFloatingTrigger } from '@/features/assistant'
 import { useAuth, useFavoriteStations } from '@/features/auth';
 import { RoutingWorkspace } from '@/features/routing';
 import {
-  EMPTY_STATION_FILTERS,
   EvMapCanvas,
   filterStateToQueryParams,
   MapSearchAndFilters,
   NearbyStationsSheet,
   StationFilterModal,
+  useStationFilters,
   useStationMapPins,
 } from '@/features/stations';
 import type { StationFilterState } from '@/features/stations';
@@ -28,8 +28,8 @@ export function ExploreMapPage() {
   } = useMapState();
   const { isAuthenticated } = useAuth();
   const { favoriteIds } = useFavoriteStations();
+  const { filters, setFilters, resetFilters } = useStationFilters();
 
-  const [filters, setFilters] = useState<StationFilterState>(EMPTY_STATION_FILTERS);
   const [activeBbox, setActiveBbox] = useState<string | null>(null);
   const [viewportBox, setViewportBox] = useState<GeoBoundingBox | null>(null);
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
@@ -134,7 +134,7 @@ export function ExploreMapPage() {
   }, [inViewportPinsCount, isPinsTruncated, pinsQuery.data, visiblePins.length]);
 
   const handleResetFilters = () => {
-    setFilters(EMPTY_STATION_FILTERS);
+    resetFilters();
   };
 
   return (

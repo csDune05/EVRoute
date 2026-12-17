@@ -13,6 +13,8 @@ export { StationPhoto } from '@/features/stations/components/StationPhoto';
 export { getStationPinCategory } from '@/features/stations/components/stationPinStyle';
 export { StationPreviewSheet } from '@/features/stations/components/StationPreviewSheet';
 export { StationServicesSection } from '@/features/stations/components/StationServicesSection';
+export { useStationFilters } from '@/features/stations/context/stationFilterContext';
+export { StationFilterProvider } from '@/features/stations/context/StationFilterProvider';
 export { useNearbyStations } from '@/features/stations/hooks/useNearbyStations';
 export {
   useAdministrativeAreas,
