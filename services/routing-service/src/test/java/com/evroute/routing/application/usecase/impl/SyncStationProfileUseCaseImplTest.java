@@ -192,6 +192,7 @@ class SyncStationProfileUseCaseImplTest {
                 "Trạm sạc Hoàn Kiếm",
                 "1 Đinh Tiên Hoàng, Hoàn Kiếm, Hà Nội",
                 StationStatus.ACTIVE,
+                true,
                 "Asia/Ho_Chi_Minh",
                 location,
                 false,

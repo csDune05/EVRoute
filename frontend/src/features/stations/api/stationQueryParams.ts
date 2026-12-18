@@ -13,6 +13,7 @@ export const EMPTY_STATION_FILTERS: StationFilterState = {
   openNow: false,
   includeUnknownOpeningHours: false,
   hasPrice: false,
+  bookableOnly: false,
   favoritesOnly: false,
 };
 
@@ -30,6 +31,7 @@ export function filterStateToQueryParams(filters: StationFilterState): StationBa
     includeUnknownOpeningHours:
       filters.openNow && filters.includeUnknownOpeningHours ? true : undefined,
     hasPrice: filters.hasPrice ? true : undefined,
+    bookable: filters.bookableOnly ? true : undefined,
   };
 }
 
@@ -44,6 +46,7 @@ export function countActiveStationFilters(filters: StationFilterState): number {
   if (filters.minPowerKw !== null) count += 1;
   if (filters.openNow) count += 1;
   if (filters.hasPrice) count += 1;
+  if (filters.bookableOnly) count += 1;
   if (filters.favoritesOnly) count += 1;
 
   return count;
@@ -114,6 +117,10 @@ export function buildStationQueryParams(
 
   if (typeof params.includeUnknownOpeningHours === 'boolean') {
     query.includeUnknownOpeningHours = params.includeUnknownOpeningHours;
+  }
+
+  if (typeof params.bookable === 'boolean') {
+    query.bookable = params.bookable;
   }
 
   const scalarKeys = ['limit', 'page', 'size', 'sort', 'latitude', 'longitude', 'radiusMeters'];

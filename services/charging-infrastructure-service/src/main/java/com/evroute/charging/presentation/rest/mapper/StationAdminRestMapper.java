@@ -50,6 +50,7 @@ public class StationAdminRestMapper {
                 request.phoneNumber(),
                 request.imageUrl(),
                 request.status(),
+                request.bookable(),
                 request.lastVerifiedAt(),
                 request.note(),
                 toDailyOpeningHours(request.openingHours()),

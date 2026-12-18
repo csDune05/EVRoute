@@ -17,6 +17,7 @@ public record StationSummaryResponse(
         AdministrativeAreaSummaryResponse administrativeArea,
         String timezone,
         StationStatus status,
+        boolean bookable,
         List<StationServiceType> serviceTypes,
         List<OperatorSummaryResponse> operators,
         List<ConnectorTypeSummaryResponse> connectorTypes,

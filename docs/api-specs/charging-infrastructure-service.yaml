@@ -109,6 +109,7 @@ paths:
         - $ref: '#/components/parameters/HasPrice'
         - $ref: '#/components/parameters/OpenNow'
         - $ref: '#/components/parameters/IncludeUnknownOpeningHours'
+        - $ref: '#/components/parameters/Bookable'
         - $ref: '#/components/parameters/StationStatuses'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
@@ -159,6 +160,7 @@ paths:
         - $ref: '#/components/parameters/HasPrice'
         - $ref: '#/components/parameters/OpenNow'
         - $ref: '#/components/parameters/IncludeUnknownOpeningHours'
+        - $ref: '#/components/parameters/Bookable'
         - $ref: '#/components/parameters/StationStatuses'
         - name: limit
           in: query
@@ -212,6 +214,7 @@ paths:
         - $ref: '#/components/parameters/HasPrice'
         - $ref: '#/components/parameters/OpenNow'
         - $ref: '#/components/parameters/IncludeUnknownOpeningHours'
+        - $ref: '#/components/parameters/Bookable'
         - $ref: '#/components/parameters/StationStatuses'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
@@ -377,6 +380,7 @@ paths:
         - $ref: '#/components/parameters/CurrentTypes'
         - $ref: '#/components/parameters/MinPowerKw'
         - $ref: '#/components/parameters/MaxPowerKw'
+        - $ref: '#/components/parameters/Bookable'
         - $ref: '#/components/parameters/StationStatuses'
       responses:
         '200':
@@ -415,6 +419,7 @@ paths:
         - $ref: '#/components/parameters/CurrentTypes'
         - $ref: '#/components/parameters/MinPowerKw'
         - $ref: '#/components/parameters/MaxPowerKw'
+        - $ref: '#/components/parameters/Bookable'
         - $ref: '#/components/parameters/StationStatuses'
       responses:
         '200':
@@ -668,6 +673,41 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /internal/v1/stations/{stationId}/booking-snapshot:
+    servers:
+      - url: http://localhost:5001
+        description: Môi trường local nội bộ (bị API Gateway chặn 403 khi gọi từ bên ngoài)
+      - url: http://charging-infrastructure-service:5001
+        description: Mạng Docker nội bộ (evroute-net)
+    get:
+      tags: [Internal Sync]
+      summary: Lấy ảnh chụp năng lực đặt chỗ của một trạm cho Reservation Service
+      description: |
+        Endpoint nội bộ dành cho `reservation-service` (qua Anti-Corruption Layer) để xác thực
+        trạm đang `ACTIVE`, `bookable = true`, lấy số cổng/ô tủ và giá tham khảo tại thời điểm tạo đặt chỗ.
+      operationId: getStationBookingSnapshot
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          description: UUID của trạm sạc/đổi pin.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ảnh chụp năng lực đặt chỗ của trạm.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationBookingSnapshot'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/StationNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
 x-grpc:
   enabled: false
   reason: MVP chưa cung cấp giao diện gRPC.
@@ -901,6 +941,13 @@ components:
       schema:
         type: boolean
         default: false
+
+    Bookable:
+      name: bookable
+      in: query
+      description: Lọc trạm hỗ trợ đặt chỗ trực tuyến (`true` hoặc `false`).
+      schema:
+        type: boolean
 
     StationStatuses:
       name: statuses
@@ -1206,7 +1253,7 @@ components:
 
     StationSummary:
       type: object
-      required: [id, name, address, location, timezone, status, serviceTypes, operators, connectorTypes, openingStatus, referencePrices, updatedAt]
+      required: [id, name, address, location, timezone, status, bookable, serviceTypes, operators, connectorTypes, openingStatus, referencePrices, updatedAt]
       properties:
         id:
           type: string
@@ -1233,6 +1280,10 @@ components:
           example: Asia/Ho_Chi_Minh
         status:
           $ref: '#/components/schemas/StationStatus'
+        bookable:
+          type: boolean
+          description: Bằng `true` nếu trạm hỗ trợ đặt chỗ trực tuyến.
+          example: true
         serviceTypes:
           type: array
           uniqueItems: true
@@ -1292,7 +1343,7 @@ components:
 
     StationMapPin:
       type: object
-      required: [id, name, location, status, serviceTypes, openingStatus]
+      required: [id, name, location, status, bookable, serviceTypes, openingStatus]
       properties:
         id:
           type: string
@@ -1304,6 +1355,10 @@ components:
           $ref: '#/components/schemas/GeoPoint'
         status:
           $ref: '#/components/schemas/StationStatus'
+        bookable:
+          type: boolean
+          description: Bằng `true` nếu trạm hỗ trợ đặt chỗ trực tuyến.
+          example: true
         serviceTypes:
           type: array
           uniqueItems: true
@@ -2022,6 +2077,11 @@ components:
           nullable: true
         status:
           $ref: '#/components/schemas/StationStatus'
+        bookable:
+          type: boolean
+          nullable: true
+          description: Bật/tắt khả năng đặt chỗ trực tuyến (mặc định `false` khi tạo mới; giữ nguyên giá trị cũ nếu bỏ trống khi cập nhật).
+          example: true
         lastVerifiedAt:
           type: string
           format: date-time
@@ -2295,6 +2355,9 @@ components:
         timezone:
           type: string
           example: Asia/Ho_Chi_Minh
+        bookable:
+          type: boolean
+          description: Bằng `true` nếu trạm hỗ trợ đặt chỗ trực tuyến.
         location:
           type: object
           allOf:
@@ -2338,6 +2401,75 @@ components:
         stationUpdatedAt:
           type: string
           format: date-time
+
+    BookableCapabilitySnapshot:
+      type: object
+      required: [capabilityId, serviceId, serviceType, serviceStatus]
+      properties:
+        capabilityId:
+          type: string
+          format: uuid
+        serviceId:
+          type: string
+          format: uuid
+        serviceType:
+          $ref: '#/components/schemas/ServiceType'
+        serviceStatus:
+          $ref: '#/components/schemas/ServiceStatus'
+        connectorTypeCode:
+          type: string
+          nullable: true
+        currentType:
+          $ref: '#/components/schemas/CurrentType'
+          nullable: true
+        maxPowerKw:
+          type: number
+          format: double
+          nullable: true
+        compatibleBatteryType:
+          type: string
+          nullable: true
+        totalCount:
+          type: integer
+          nullable: true
+        operationalCount:
+          type: integer
+          nullable: true
+        availableCount:
+          type: integer
+          nullable: true
+        referencePriceType:
+          $ref: '#/components/schemas/PriceType'
+          nullable: true
+        referencePriceAmount:
+          type: number
+          format: double
+          nullable: true
+        referencePriceCurrency:
+          type: string
+          nullable: true
+
+    StationBookingSnapshot:
+      type: object
+      required: [stationId, name, address, status, bookable, timezone, capabilities]
+      properties:
+        stationId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        status:
+          $ref: '#/components/schemas/StationStatus'
+        bookable:
+          type: boolean
+        timezone:
+          type: string
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookableCapabilitySnapshot'
 
     StationAvailabilityChangedEvent:
       type: object

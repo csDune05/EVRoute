@@ -52,6 +52,10 @@ public record StationWriteRequest(
         @Schema(description = "Trạng thái hoạt động của trạm.", example = "ACTIVE")
         StationStatus status,
 
+        @Schema(description = "Bật/tắt khả năng đặt chỗ trực tuyến cho trạm (mặc định false khi tạo mới; giữ nguyên khi bỏ trống lúc cập nhật).",
+                example = "true", nullable = true)
+        Boolean bookable,
+
         @Schema(description = "Thời điểm xác minh dữ liệu gần nhất.", nullable = true)
         Instant lastVerifiedAt,
 

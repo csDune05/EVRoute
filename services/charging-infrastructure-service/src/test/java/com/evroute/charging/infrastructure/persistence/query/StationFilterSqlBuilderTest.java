@@ -9,6 +9,9 @@ import com.evroute.charging.domain.model.valueobject.StationFilterCriteria;
 import com.evroute.charging.domain.model.valueobject.StationSort;
 import com.evroute.charging.infrastructure.persistence.query.StationFilterSqlBuilder.SqlFilterFragment;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -23,6 +26,23 @@ class StationFilterSqlBuilderTest {
     private static final Instant EVAL_TIME = Instant.parse("2026-12-08T03:00:00Z");
 
     private final StationFilterSqlBuilder builder = new StationFilterSqlBuilder();
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = {true, false})
+    void buildWhereClause_shouldDistinguishExplicitBookableFromUnspecified(Boolean bookable) {
+        StationFilterCriteria criteria = StationFilterCriteria.builder().bookable(bookable).build();
+
+        SqlFilterFragment fragment = builder.buildWhereClause(criteria, EVAL_TIME, false);
+
+        assertThat(fragment.params().hasValue("bookable")).isEqualTo(bookable != null);
+        if (bookable == null) {
+            assertThat(fragment.whereClause()).doesNotContain("s.bookable");
+        } else {
+            assertThat(fragment.whereClause()).contains("s.bookable = :bookable");
+            assertThat(fragment.params().getValue("bookable")).isEqualTo(bookable);
+        }
+    }
 
     @Test
     void vietnameseTranslateTables_shouldHaveIdenticalLength() {

@@ -30,6 +30,7 @@ public record StationFilterCriteria(
         Boolean hasPrice,
         Boolean openNow,
         boolean includeUnknownOpeningHours,
+        Boolean bookable,
         Set<StationStatus> statuses
 ) {
 
@@ -162,6 +163,7 @@ public record StationFilterCriteria(
         private Boolean hasPrice;
         private Boolean openNow;
         private boolean includeUnknownOpeningHours;
+        private Boolean bookable;
         private Set<StationStatus> statuses;
 
         private Builder() {
@@ -237,6 +239,11 @@ public record StationFilterCriteria(
             return this;
         }
 
+        public Builder bookable(Boolean bookable) {
+            this.bookable = bookable;
+            return this;
+        }
+
         public Builder statuses(Set<StationStatus> statuses) {
             this.statuses = statuses;
             return this;
@@ -259,6 +266,7 @@ public record StationFilterCriteria(
                     hasPrice,
                     openNow,
                     includeUnknownOpeningHours,
+                    bookable,
                     statuses
             );
         }

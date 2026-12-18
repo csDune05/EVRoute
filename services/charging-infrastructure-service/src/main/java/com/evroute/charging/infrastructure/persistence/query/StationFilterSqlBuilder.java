@@ -96,6 +96,11 @@ public class StationFilterSqlBuilder {
             where.append(" AND s.geom IS NOT NULL");
         }
 
+        if (criteria.bookable() != null) {
+            where.append(" AND s.bookable = :bookable");
+            params.addValue("bookable", criteria.bookable());
+        }
+
         appendBoundingBox(where, params, criteria.boundingBox());
         appendAdministrativeAreas(where, params, criteria.administrativeAreaIds());
         appendSearchQuery(where, params, criteria.normalizedSearchQuery());

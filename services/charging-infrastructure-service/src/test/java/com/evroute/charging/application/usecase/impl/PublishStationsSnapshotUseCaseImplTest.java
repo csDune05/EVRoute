@@ -149,6 +149,7 @@ class PublishStationsSnapshotUseCaseImplTest {
                 null,
                 "Asia/Ho_Chi_Minh",
                 StationStatus.ACTIVE,
+                true,
                 List.of(StationServiceType.CAR_CHARGING),
                 List.of(),
                 List.of(),

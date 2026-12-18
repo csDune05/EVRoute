@@ -56,6 +56,7 @@ class StationWriteSpecTest {
                 StationStatus.ACTIVE,
                 null,
                 null,
+                null,
                 List.of(),
                 List.of(service)
         );
@@ -82,6 +83,7 @@ class StationWriteSpecTest {
                 null,
                 null,
                 StationStatus.ACTIVE,
+                null,
                 null,
                 null,
                 List.of(),
@@ -112,6 +114,7 @@ class StationWriteSpecTest {
                 StationStatus.ACTIVE,
                 null,
                 null,
+                null,
                 List.of(),
                 List.of(first, duplicate)
         ))
@@ -137,6 +140,7 @@ class StationWriteSpecTest {
                 null,
                 null,
                 StationStatus.ACTIVE,
+                null,
                 null,
                 null,
                 List.of(monday, monday),

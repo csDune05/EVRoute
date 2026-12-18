@@ -42,6 +42,7 @@ public class StationEventPayloadMapper {
                 message.name(),
                 message.address(),
                 StationStatus.fromCode(message.status()),
+                Boolean.TRUE.equals(message.bookable()),
                 message.timezone(),
                 location,
                 Boolean.TRUE.equals(message.coordinateConfidenceLow()),

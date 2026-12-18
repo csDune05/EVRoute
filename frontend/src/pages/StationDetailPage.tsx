@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Building2,
+  CalendarCheck2,
   Globe,
   Loader2,
   Map,
@@ -217,6 +218,12 @@ export function StationDetailPage() {
                   <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
                     <StationStatusBadge status={detail.status} size="md" className="shadow-xs" />
                     <OpeningStatusBadge status={detail.openingStatus} className="shadow-xs" />
+                    {detail.bookable && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-surface/95 px-2.5 py-1 text-xs font-semibold text-brand shadow-xs backdrop-blur-sm">
+                        <CalendarCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Hỗ trợ đặt chỗ</span>
+                      </span>
+                    )}
                   </div>
                 </div>
 

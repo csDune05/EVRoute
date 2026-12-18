@@ -91,7 +91,7 @@ class StationReadModelEvaluatorTest {
     void matchesEvaluatedFilters_shouldEnforcePriceAndMinAvailablePorts() {
         StationReadCandidate candidate = new StationReadCandidate(
                 UUID.randomUUID(), "Trạm A", "Hà Nội", new GeoPoint(21.02, 105.85), StationStatus.ACTIVE,
-                "Asia/Ho_Chi_Minh", List.of(), List.of(), List.of(), new BigDecimal("120"),
+                true, "Asia/Ho_Chi_Minh", List.of(), List.of(), List.of(), new BigDecimal("120"),
                 true, List.of(), List.of(), 100L, 10.0,
                 AvailabilityState.AVAILABLE, 4, 2, null, null, Instant.parse("2026-12-14T06:55:00Z")
         );
@@ -103,7 +103,7 @@ class StationReadModelEvaluatorTest {
         StationCandidateFilter strictFilter = new StationCandidateFilter(
                 List.of(), List.of(), List.of(), null,
                 ServicePriceType.PER_KWH, new BigDecimal("4000"),
-                true, false, true, 2, true
+                true, false, true, 2, true, false
         );
 
         assertThat(evaluator.matchesEvaluatedFilters(

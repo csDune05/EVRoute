@@ -88,6 +88,7 @@ class EvTripPlannerTest {
                 "Hà Nội",
                 location,
                 StationStatus.ACTIVE,
+                true,
                 "Asia/Ho_Chi_Minh",
                 List.of(StationServiceType.CAR_CHARGING),
                 List.of("CCS2"),

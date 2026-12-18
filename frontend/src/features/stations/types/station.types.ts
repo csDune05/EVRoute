@@ -59,6 +59,7 @@ export interface StationMapPin {
   name: string;
   location: GeoPoint;
   status: StationStatus;
+  bookable?: boolean;
   serviceTypes: StationServiceType[];
   maximumPowerKw: number | null;
   openingStatus: OpeningStatus;
@@ -78,6 +79,7 @@ export interface StationSummary {
   administrativeArea: AdministrativeAreaSummary | null;
   timezone: string;
   status: StationStatus;
+  bookable?: boolean;
   serviceTypes: StationServiceType[];
   operators: OperatorSummary[];
   connectorTypes: ConnectorTypeSummary[];
@@ -227,6 +229,7 @@ export interface StationFilterState {
   openNow: boolean;
   includeUnknownOpeningHours: boolean;
   hasPrice: boolean;
+  bookableOnly: boolean;
   favoritesOnly: boolean;
 }
 
@@ -245,6 +248,7 @@ export interface StationBaseFilterParams {
   hasPrice?: boolean;
   openNow?: boolean;
   includeUnknownOpeningHours?: boolean;
+  bookable?: boolean;
   statuses?: StationStatus[];
 }
 

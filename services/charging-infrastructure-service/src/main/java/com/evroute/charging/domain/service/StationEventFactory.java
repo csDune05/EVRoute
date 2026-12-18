@@ -96,6 +96,7 @@ public class StationEventFactory {
                 summary.name(),
                 summary.address(),
                 summary.status(),
+                summary.bookable(),
                 summary.timezone(),
                 summary.location(),
                 coordinateConfidenceLow,

@@ -183,7 +183,8 @@ public class RouteRestMapper {
                 request.includeUnknownOpeningHours() == null || request.includeUnknownOpeningHours(),
                 Boolean.TRUE.equals(request.requireKnownAvailability()),
                 request.minAvailablePorts(),
-                request.excludeLowConfidenceCoordinates() == null || request.excludeLowConfidenceCoordinates()
+                request.excludeLowConfidenceCoordinates() == null || request.excludeLowConfidenceCoordinates(),
+                Boolean.TRUE.equals(request.bookableOnly())
         );
     }
 
@@ -319,6 +320,7 @@ public class RouteRestMapper {
                 station.address(),
                 toGeoPointResponse(station.location()),
                 station.status(),
+                station.bookable(),
                 station.serviceTypes(),
                 station.connectorTypeCodes(),
                 station.currentTypes(),

@@ -42,6 +42,7 @@ public class StationSpatialQuery {
             aa.area_type AS area_type,
             s.timezone,
             s.status::text AS status,
+            s.bookable,
             s.phone_number,
             s.image_url,
             s.last_verified_at,
@@ -90,6 +91,7 @@ public class StationSpatialQuery {
                     rs.getBigDecimal("longitude"),
                     rs.getString("timezone"),
                     StationStatus.valueOf(rs.getString("status")),
+                    rs.getBoolean("bookable"),
                     readServiceTypes(rs.getArray("service_types")),
                     rs.getBigDecimal("max_power_kw")
             );
@@ -156,6 +158,7 @@ public class StationSpatialQuery {
                     s.longitude,
                     s.timezone,
                     s.status::text AS status,
+                    s.bookable,
                     agg.service_types,
                     agg.max_power_kw
                 FROM stations s
@@ -266,6 +269,7 @@ public class StationSpatialQuery {
             BigDecimal longitude,
             String timezone,
             StationStatus status,
+            boolean bookable,
             List<StationServiceType> serviceTypes,
             BigDecimal maximumPowerKw
     ) {

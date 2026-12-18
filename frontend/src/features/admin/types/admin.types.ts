@@ -64,6 +64,7 @@ export interface StationWriteRequest {
   phoneNumber?: string | null;
   imageUrl?: string | null;
   status: StationStatus;
+  bookable?: boolean;
   lastVerifiedAt?: string | null;
   note?: string | null;
   openingHours?: DailyOpeningHours[];

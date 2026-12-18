@@ -87,6 +87,24 @@ services:
     networks:
       - evroute-net
 
+  # ─── Mailpit SMTP Catcher (Local Notification Email Testing — SMTP :1025, Web UI :8025) ───
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: evroute-mailpit
+    expose:
+      - "1025"
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8025/livez"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - evroute-net
+
   # ─── API Gateway (Single External Entry Point) ───
   gateway:
     build:

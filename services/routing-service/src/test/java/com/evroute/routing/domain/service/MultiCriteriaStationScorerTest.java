@@ -115,6 +115,7 @@ class MultiCriteriaStationScorerTest {
                 "Hà Nội",
                 new GeoPoint(21.0285, 105.8541),
                 StationStatus.ACTIVE,
+                true,
                 "Asia/Ho_Chi_Minh",
                 List.of(),
                 List.of(),

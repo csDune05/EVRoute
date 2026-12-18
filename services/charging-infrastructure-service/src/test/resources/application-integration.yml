@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: ${EVROUTE_TEST_DB_URL}
+    username: ${EVROUTE_TEST_DB_USERNAME}
+    password: ${EVROUTE_TEST_DB_PASSWORD}
+  kafka:
+    admin:
+      auto-create: false
+evroute:
+  charging:
+    outbox:
+      relay-enabled: false
+    minio:
+      enabled: false

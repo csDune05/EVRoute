@@ -80,6 +80,7 @@ class OutboxStationEventPublisherAdapterTest {
                 "Vincom Mỹ Đình",
                 "Số 1 Lê Đức Thọ, Hà Nội",
                 StationStatus.ACTIVE,
+                true,
                 "Asia/Ho_Chi_Minh",
                 new GeoPoint(21.028915, 105.768112),
                 false,
@@ -117,6 +118,7 @@ class OutboxStationEventPublisherAdapterTest {
         assertThat(record.status()).isEqualTo(OutboxEventStatus.PENDING);
         assertThat(record.payload())
                 .contains("\"eventType\":\"STATION_PROFILE_CHANGED\"")
+                .contains("\"bookable\":true")
                 .contains("\"occurredAt\":\"2026-12-11T09:00:00Z\"")
                 .contains("\"opensAt\":\"08:00:00\"")
                 .contains("\"closesAt\":\"22:00:00\"");

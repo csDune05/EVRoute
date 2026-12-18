@@ -1,4 +1,5 @@
 import {
+  CalendarCheck2,
   MapPin,
   Pencil,
   Plus,
@@ -45,6 +46,7 @@ export function AdminStationsPage() {
   const [searchInput, setSearchInput] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [serviceTypeFilter, setServiceTypeFilter] = useState<string>('');
+  const [bookableFilter, setBookableFilter] = useState<string>('');
   const [page, setPage] = useState(1);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -59,11 +61,12 @@ export function AdminStationsPage() {
       q: debouncedSearch.length >= 2 ? debouncedSearch : undefined,
       statuses: statusFilter ? [statusFilter as StationStatus] : undefined,
       serviceTypes: serviceTypeFilter ? [serviceTypeFilter as StationServiceType] : undefined,
+      bookable: bookableFilter === '' ? undefined : bookableFilter === 'true',
       page: page - 1,
       size: PAGE_SIZE,
       sort: 'name,asc' as const,
     }),
-    [debouncedSearch, page, serviceTypeFilter, statusFilter],
+    [bookableFilter, debouncedSearch, page, serviceTypeFilter, statusFilter],
   );
 
   const stationsQuery = useStationSearch(queryParams, true);
@@ -91,6 +94,15 @@ export function AdminStationsPage() {
         label: SERVICE_TYPE_LABELS.MOTORBIKE_CHARGING,
       },
       { value: StationServiceType.BATTERY_SWAP, label: SERVICE_TYPE_LABELS.BATTERY_SWAP },
+    ],
+    [],
+  );
+
+  const bookableOptions = useMemo(
+    () => [
+      { value: '', label: 'Đặt chỗ: Tất cả' },
+      { value: 'true', label: 'Có thể đặt chỗ' },
+      { value: 'false', label: 'Chưa bật đặt chỗ' },
     ],
     [],
   );
@@ -149,7 +161,7 @@ export function AdminStationsPage() {
 
       {/* Bộ lọc tìm kiếm */}
       <Card padding="sm" className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-        <div className="md:col-span-6">
+        <div className="md:col-span-5">
           <Input
             type="search"
             placeholder="Tìm theo tên trạm hoặc địa chỉ (tối thiểu 2 ký tự)..."
@@ -162,7 +174,7 @@ export function AdminStationsPage() {
           />
         </div>
 
-        <div className="md:col-span-3">
+        <div className="md:col-span-2">
           <Select
             ariaLabel="Lọc theo trạng thái trạm"
             size="sm"
@@ -183,6 +195,19 @@ export function AdminStationsPage() {
             value={serviceTypeFilter}
             onValueChange={(next) => {
               setServiceTypeFilter(next);
+              setPage(1);
+            }}
+          />
+        </div>
+
+        <div className="md:col-span-2">
+          <Select
+            ariaLabel="Lọc theo khả năng đặt chỗ"
+            size="sm"
+            options={bookableOptions}
+            value={bookableFilter}
+            onValueChange={(next) => {
+              setBookableFilter(next);
               setPage(1);
             }}
           />
@@ -215,6 +240,7 @@ export function AdminStationsPage() {
                 setSearchInput('');
                 setStatusFilter('');
                 setServiceTypeFilter('');
+                setBookableFilter('');
                 setPage(1);
               }}
             >
@@ -256,6 +282,12 @@ export function AdminStationsPage() {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <ServiceTypeChips serviceTypes={station.serviceTypes} size="sm" />
                   <PowerBadge powerKw={station.maximumPowerKw} size="sm" />
+                  {station.bookable && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">
+                      <CalendarCheck2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Đặt chỗ</span>
+                    </span>
+                  )}
                 </div>
 
                 {station.operators.length > 0 && (
@@ -365,7 +397,15 @@ export function AdminStationsPage() {
                       </td>
 
                       <td className="px-3 py-3 whitespace-nowrap">
-                        <StationStatusBadge status={station.status} size="sm" />
+                        <div className="flex flex-col items-start gap-1">
+                          <StationStatusBadge status={station.status} size="sm" />
+                          {station.bookable && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">
+                              <CalendarCheck2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>Đặt chỗ</span>
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-4 py-3 whitespace-nowrap">

@@ -77,6 +77,7 @@ export interface StationCandidateFilter {
   requireKnownAvailability?: boolean;
   minAvailablePorts?: number | null;
   excludeLowConfidenceCoordinates?: boolean;
+  bookableOnly?: boolean;
 }
 
 export interface RankingWeights {
@@ -119,6 +120,7 @@ export interface StationCandidateSnapshot {
   address: string;
   location: GeoPoint;
   status: StationStatus;
+  bookable: boolean;
   serviceTypes: StationServiceType[];
   connectorTypeCodes: string[];
   currentTypes: ChargingCurrentType[];

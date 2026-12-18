@@ -47,6 +47,9 @@ import com.evroute.charging.infrastructure.config.TraceIdFilter;
 import com.evroute.charging.presentation.rest.mapper.StationFilterParamParser;
 import com.evroute.charging.presentation.rest.mapper.StationRestMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -58,10 +61,13 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasItems;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -97,6 +103,25 @@ class StationQueryControllerWebMvcTest {
     @MockitoBean
     private GetStationAvailabilityUseCase getStationAvailabilityUseCase;
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"true", "false"})
+    void searchStations_shouldForwardExplicitAndUnspecifiedBookableFilters(String bookable) throws Exception {
+        when(searchStationsUseCase.execute(any(SearchStationsQuery.class))).thenReturn(
+                new PageResult<>(List.of(), PageMetadata.of(0, 20, 0))
+        );
+        var request = get("/api/v1/stations");
+        if (bookable != null) {
+            request.param("bookable", bookable);
+        }
+
+        mockMvc.perform(request).andExpect(status().isOk());
+
+        Boolean expected = bookable == null ? null : Boolean.valueOf(bookable);
+        verify(searchStationsUseCase).execute(argThat(query ->
+                Objects.equals(query.criteria().bookable(), expected)));
+    }
+
     @Test
     void searchStations_shouldReturnPaginatedSummariesMatchingOpenApiSchema() throws Exception {
         UUID stationId = UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -110,6 +135,7 @@ class StationQueryControllerWebMvcTest {
                         .param("bbox", "105.70,20.90,106.00,21.20")
                         .param("serviceTypes", "CAR_CHARGING,BATTERY_SWAP")
                         .param("minPowerKw", "60")
+                        .param("bookable", "true")
                         .param("sort", "maxPowerKw,desc")
                         .param("page", "0")
                         .param("size", "20"))
@@ -117,6 +143,7 @@ class StationQueryControllerWebMvcTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].id").value(stationId.toString()))
+                .andExpect(jsonPath("$.items[0].bookable").value(true))
                 .andExpect(jsonPath("$.items[0].maximumPowerKw").value(120.00))
                 .andExpect(jsonPath("$.items[0].openingStatus").value("OPEN"))
                 .andExpect(jsonPath("$.page.page").value(0))
@@ -150,6 +177,7 @@ class StationQueryControllerWebMvcTest {
                 "VinFast AEON Mall Long Biên",
                 new GeoPoint(21.0268, 105.8992),
                 StationStatus.ACTIVE,
+                true,
                 List.of(StationServiceType.CAR_CHARGING),
                 new BigDecimal("120.00"),
                 OpeningStatus.OPEN
@@ -165,6 +193,7 @@ class StationQueryControllerWebMvcTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].id").value(stationId.toString()))
+                .andExpect(jsonPath("$.items[0].bookable").value(true))
                 .andExpect(jsonPath("$.items[0].location.latitude").value(21.0268))
                 .andExpect(jsonPath("$.items[0].maximumPowerKw").value(120.00))
                 .andExpect(jsonPath("$.items[0].openingStatus").value("OPEN"))
@@ -374,6 +403,7 @@ class StationQueryControllerWebMvcTest {
                 new AdministrativeAreaSummary(12, "LONG_BIEN", "Long Biên", "Hà Nội", "DISTRICT"),
                 "Asia/Ho_Chi_Minh",
                 StationStatus.ACTIVE,
+                true,
                 List.of(StationServiceType.CAR_CHARGING),
                 List.of(new OperatorSummary(operatorId, "VinFast")),
                 List.of(new ConnectorTypeSummary("CCS2", "CCS Combo 2")),

@@ -46,6 +46,7 @@ public class StationReadModelCandidateQuery {
                 latitude,
                 longitude,
                 status,
+                bookable,
                 timezone,
                 service_types,
                 connector_type_codes,
@@ -82,6 +83,7 @@ public class StationReadModelCandidateQuery {
                 latitude,
                 longitude,
                 status,
+                bookable,
                 timezone,
                 service_types,
                 connector_type_codes,
@@ -123,6 +125,7 @@ public class StationReadModelCandidateQuery {
                 latitude,
                 longitude,
                 status,
+                bookable,
                 timezone,
                 service_types,
                 connector_type_codes,
@@ -159,6 +162,7 @@ public class StationReadModelCandidateQuery {
                 latitude,
                 longitude,
                 status,
+                bookable,
                 timezone,
                 service_types,
                 connector_type_codes,
@@ -203,6 +207,7 @@ public class StationReadModelCandidateQuery {
                 latitude,
                 longitude,
                 status,
+                bookable,
                 timezone,
                 service_types,
                 connector_type_codes,
@@ -237,6 +242,7 @@ public class StationReadModelCandidateQuery {
                 latitude,
                 longitude,
                 status,
+                bookable,
                 timezone,
                 service_types,
                 connector_type_codes,
@@ -342,6 +348,9 @@ public class StationReadModelCandidateQuery {
         if (filter.excludeLowConfidenceCoordinates()) {
             sql.append("  AND coordinate_confidence_low = false\n");
         }
+        if (filter.bookableOnly()) {
+            sql.append("  AND bookable = true\n");
+        }
         if (!filter.serviceTypes().isEmpty()) {
             List<String> values = filter.serviceTypes().stream().map(Enum::name).toList();
             sql.append("  AND service_types && ARRAY(SELECT jsonb_array_elements_text(CAST(:serviceTypesJson AS jsonb)))\n");
@@ -369,6 +378,7 @@ public class StationReadModelCandidateQuery {
                 rs.getString("address"),
                 new GeoPoint(rs.getDouble("latitude"), rs.getDouble("longitude")),
                 StationStatus.fromCode(rs.getString("status")),
+                rs.getBoolean("bookable"),
                 rs.getString("timezone"),
                 parseServiceTypes(getStringArray(rs, "service_types")),
                 getStringArray(rs, "connector_type_codes"),

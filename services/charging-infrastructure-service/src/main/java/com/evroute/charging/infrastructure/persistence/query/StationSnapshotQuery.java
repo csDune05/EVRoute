@@ -30,6 +30,7 @@ public class StationSnapshotQuery {
                 aa.area_type AS area_type,
                 s.timezone,
                 s.status::text AS status,
+                s.bookable,
                 s.phone_number,
                 s.image_url,
                 s.last_verified_at,

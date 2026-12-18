@@ -65,6 +65,7 @@ export function mapStationDetailToWriteRequest(detail: StationDetail): StationWr
     phoneNumber: detail.phoneNumber,
     imageUrl: detail.imageUrl,
     status: detail.status,
+    bookable: Boolean(detail.bookable),
     lastVerifiedAt: detail.lastVerifiedAt,
     openingHours: detail.openingHours,
     services,

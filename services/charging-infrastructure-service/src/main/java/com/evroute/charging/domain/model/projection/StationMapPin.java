@@ -15,6 +15,7 @@ public record StationMapPin(
         String name,
         GeoPoint location,
         StationStatus status,
+        boolean bookable,
         List<StationServiceType> serviceTypes,
         BigDecimal maximumPowerKw,
         OpeningStatus openingStatus

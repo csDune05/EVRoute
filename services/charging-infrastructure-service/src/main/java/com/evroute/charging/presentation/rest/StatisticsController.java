@@ -76,12 +76,14 @@ public class StatisticsController {
             @RequestParam(required = false) String minPowerKw,
             @Parameter(description = "Công suất tối đa (kW).")
             @RequestParam(required = false) String maxPowerKw,
+            @Parameter(description = "Lọc trạm hỗ trợ đặt chỗ trực tuyến (`true`/`false`).")
+            @RequestParam(required = false) String bookable,
             @Parameter(description = "Trạng thái trạm (mặc định `ACTIVE`).")
             @RequestParam(required = false) List<String> statuses
     ) {
         RawStationFilterParams raw = new RawStationFilterParams(
                 null, bbox, administrativeAreaIds, operatorIds, serviceTypes, connectorTypeCodes,
-                currentTypes, minPowerKw, maxPowerKw, null, null, null, null, null, statuses
+                currentTypes, minPowerKw, maxPowerKw, null, null, null, null, null, bookable, statuses
         );
         GetStationStatisticsQuery query = filterParamParser.parseStatisticsQuery(groupBy, raw);
 
@@ -127,12 +129,14 @@ public class StatisticsController {
             @RequestParam(required = false) String minPowerKw,
             @Parameter(description = "Công suất tối đa (kW).")
             @RequestParam(required = false) String maxPowerKw,
+            @Parameter(description = "Lọc trạm hỗ trợ đặt chỗ trực tuyến (`true`/`false`).")
+            @RequestParam(required = false) String bookable,
             @Parameter(description = "Trạng thái trạm (mặc định `ACTIVE`).")
             @RequestParam(required = false) List<String> statuses
     ) {
         RawStationFilterParams raw = new RawStationFilterParams(
                 null, bbox, administrativeAreaIds, operatorIds, serviceTypes, connectorTypeCodes,
-                currentTypes, minPowerKw, maxPowerKw, null, null, null, null, null, statuses
+                currentTypes, minPowerKw, maxPowerKw, null, null, null, null, null, bookable, statuses
         );
         GetStationDensityQuery query = filterParamParser.parseDensityQuery(cellSizeMeters, raw);
 

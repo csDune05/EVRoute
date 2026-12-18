@@ -323,6 +323,13 @@ function StationFilterModalContent({
           />
 
           <Switch
+            checked={draft.bookableOnly}
+            onChange={(checked) => setDraft((prev) => ({ ...prev, bookableOnly: checked }))}
+            label="Chỉ hiển thị trạm hỗ trợ đặt chỗ"
+            description="Lọc các trạm cho phép đặt giữ cổng sạc trực tuyến"
+          />
+
+          <Switch
             checked={isAuthenticated && draft.favoritesOnly}
             onChange={(checked) => {
               if (checked && !isAuthenticated) {

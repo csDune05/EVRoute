@@ -669,6 +669,10 @@ components:
         excludeLowConfidenceCoordinates:
           type: boolean
           default: true
+        bookableOnly:
+          type: boolean
+          default: false
+          description: Chỉ chọn các trạm hỗ trợ đặt chỗ trực tuyến (`bookable = true`).
 
     RankingWeights:
       type: object
@@ -783,6 +787,7 @@ components:
         - address
         - location
         - status
+        - bookable
         - serviceTypes
         - connectorTypeCodes
         - currentTypes
@@ -801,6 +806,9 @@ components:
           $ref: '#/components/schemas/GeoPoint'
         status:
           $ref: '#/components/schemas/StationStatus'
+        bookable:
+          type: boolean
+          description: Bằng `true` nếu trạm hỗ trợ đặt chỗ trực tuyến.
         serviceTypes:
           type: array
           items:

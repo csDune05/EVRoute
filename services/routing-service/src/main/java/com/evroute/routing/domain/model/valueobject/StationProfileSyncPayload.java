@@ -17,6 +17,7 @@ public record StationProfileSyncPayload(
         String name,
         String address,
         StationStatus status,
+        boolean bookable,
         String timezone,
         GeoPoint location,
         boolean coordinateConfidenceLow,

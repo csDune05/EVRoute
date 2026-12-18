@@ -101,6 +101,7 @@ public class StationSearchPersistenceAdapter implements StationSearchPort {
                     row.name(),
                     new GeoPoint(row.latitude().doubleValue(), row.longitude().doubleValue()),
                     row.status(),
+                    row.bookable(),
                     row.serviceTypes(),
                     row.maximumPowerKw(),
                     openingStatus

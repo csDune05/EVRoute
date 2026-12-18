@@ -48,6 +48,9 @@ public record StationCandidateFilterRequest(
         Integer minAvailablePorts,
 
         @Schema(description = "Loại trừ trạm có độ tin cậy tọa độ thấp", defaultValue = "true")
-        Boolean excludeLowConfidenceCoordinates
+        Boolean excludeLowConfidenceCoordinates,
+
+        @Schema(description = "Chỉ chọn trạm hỗ trợ đặt chỗ trực tuyến", defaultValue = "false")
+        Boolean bookableOnly
 ) {
 }

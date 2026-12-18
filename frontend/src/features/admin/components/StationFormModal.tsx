@@ -26,7 +26,7 @@ import type {
   StationDetail,
 } from '@/features/stations';
 import { getFieldErrorMap, isApiProblemError } from '@/shared/api/problemDetails';
-import { Button, ErrorBanner, Input, Modal, Select, Skeleton } from '@/shared/components/ui';
+import { Button, ErrorBanner, Input, Modal, Select, Skeleton, Switch } from '@/shared/components/ui';
 import {
   ChargingCurrentType,
   ServicePriceType,
@@ -219,6 +219,7 @@ function StationFormBody({
   const [status, setStatus] = useState<StationStatus>(
     initialDetail?.status ?? StationStatus.ACTIVE,
   );
+  const [bookable, setBookable] = useState<boolean>(Boolean(initialDetail?.bookable));
   const [administrativeAreaId, setAdministrativeAreaId] = useState(
     initialDetail?.administrativeArea ? String(initialDetail.administrativeArea.id) : '',
   );
@@ -510,6 +511,7 @@ function StationFormBody({
       phoneNumber: phoneNumber.trim() || null,
       imageUrl: initialDetail?.imageUrl ?? null,
       status,
+      bookable,
       openingHours: baseWriteTemplate?.openingHours ?? [],
       services: servicesPayload,
     };
@@ -622,6 +624,15 @@ function StationFormBody({
           onChange={(event) => setPhoneNumber(event.target.value)}
           containerClassName="sm:col-span-2"
         />
+
+        <div className="sm:col-span-2 rounded-xl border border-border bg-canvas px-3.5 py-2.5">
+          <Switch
+            checked={bookable}
+            onChange={setBookable}
+            label="Cho phép đặt chỗ trực tuyến"
+            description="Bật để người dùng có thể đặt giữ cổng sạc trước tại trạm này (nên chỉ bật cho trạm đã có rõ số lượng cổng)."
+          />
+        </div>
 
         <StationImageUploadField
           existingImageUrl={initialDetail?.imageUrl ?? null}

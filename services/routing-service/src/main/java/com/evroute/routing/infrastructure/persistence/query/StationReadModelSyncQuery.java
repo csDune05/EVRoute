@@ -50,6 +50,7 @@ public class StationReadModelSyncQuery {
                 name,
                 address,
                 status,
+                bookable,
                 timezone,
                 latitude,
                 longitude,
@@ -79,6 +80,7 @@ public class StationReadModelSyncQuery {
                 :name,
                 :address,
                 :status,
+                :bookable,
                 :timezone,
                 :latitude,
                 :longitude,
@@ -108,6 +110,7 @@ public class StationReadModelSyncQuery {
                 name = EXCLUDED.name,
                 address = EXCLUDED.address,
                 status = EXCLUDED.status,
+                bookable = EXCLUDED.bookable,
                 timezone = EXCLUDED.timezone,
                 latitude = EXCLUDED.latitude,
                 longitude = EXCLUDED.longitude,
@@ -208,6 +211,7 @@ public class StationReadModelSyncQuery {
                 .addValue("name", payload.name(), Types.VARCHAR)
                 .addValue("address", payload.address(), Types.VARCHAR)
                 .addValue("status", payload.status().name(), Types.VARCHAR)
+                .addValue("bookable", payload.bookable(), Types.BOOLEAN)
                 .addValue("timezone", payload.timezone(), Types.VARCHAR)
                 .addValue("latitude", latitude, Types.DOUBLE)
                 .addValue("longitude", longitude, Types.DOUBLE)

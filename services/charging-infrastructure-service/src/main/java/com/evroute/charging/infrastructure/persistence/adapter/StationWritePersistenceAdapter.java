@@ -91,6 +91,7 @@ public class StationWritePersistenceAdapter implements StationWritePort {
                 spec.phoneNumber(),
                 spec.imageUrl(),
                 spec.status(),
+                Boolean.TRUE.equals(spec.bookable()),
                 spec.lastVerifiedAt(),
                 spec.note(),
                 now
@@ -117,6 +118,8 @@ public class StationWritePersistenceAdapter implements StationWritePort {
         validateOperatorsExist(spec.services());
         Map<String, Short> connectorIdByCode = resolveConnectorTypeIds(spec.services());
 
+        boolean resolvedBookable = spec.bookable() != null ? spec.bookable() : station.isBookable();
+
         station.updateProfile(
                 dataSourceId,
                 areaId,
@@ -128,6 +131,7 @@ public class StationWritePersistenceAdapter implements StationWritePort {
                 spec.phoneNumber(),
                 spec.imageUrl(),
                 spec.status(),
+                resolvedBookable,
                 spec.lastVerifiedAt(),
                 spec.note(),
                 now

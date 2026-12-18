@@ -20,6 +20,7 @@ public record StationCandidateSnapshotResponse(
         String address,
         GeoPointResponse location,
         StationStatus status,
+        boolean bookable,
         List<StationServiceType> serviceTypes,
         List<String> connectorTypeCodes,
         List<ChargingCurrentType> currentTypes,

@@ -106,6 +106,7 @@ public class StationSummaryAssembler {
                 toAreaSummary(core),
                 core.timezone(),
                 core.status(),
+                core.bookable(),
                 serviceTypes,
                 operators,
                 connectors,

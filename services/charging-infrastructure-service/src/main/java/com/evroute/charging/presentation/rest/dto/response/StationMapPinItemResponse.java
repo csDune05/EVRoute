@@ -13,6 +13,7 @@ public record StationMapPinItemResponse(
         String name,
         GeoPointResponse location,
         StationStatus status,
+        boolean bookable,
         List<StationServiceType> serviceTypes,
         BigDecimal maximumPowerKw,
         OpeningStatus openingStatus

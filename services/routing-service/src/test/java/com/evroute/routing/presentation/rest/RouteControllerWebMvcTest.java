@@ -170,6 +170,7 @@ class RouteControllerWebMvcTest {
                 "Hoàn Kiếm, Hà Nội",
                 new GeoPoint(21.025, 105.853),
                 StationStatus.ACTIVE,
+                true,
                 "Asia/Ho_Chi_Minh",
                 List.of(),
                 List.of("CCS2"),
@@ -405,7 +406,7 @@ class RouteControllerWebMvcTest {
 
         StationReadCandidate candidate = new StationReadCandidate(
                 stationId, "Trạm Dọc Đường", "Cầu Giấy, Hà Nội", stationLoc, StationStatus.ACTIVE,
-                "Asia/Ho_Chi_Minh", List.of(), List.of("CCS2"), List.of(),
+                true, "Asia/Ho_Chi_Minh", List.of(), List.of("CCS2"), List.of(),
                 null, false, List.of(), List.of(), 150L, 12.0,
                 AvailabilityState.AVAILABLE, 4, 2, null, null, Instant.parse("2026-12-16T08:00:00Z")
         );

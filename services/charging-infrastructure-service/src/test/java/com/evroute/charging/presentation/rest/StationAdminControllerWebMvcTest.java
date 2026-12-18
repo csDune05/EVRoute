@@ -70,6 +70,7 @@ class StationAdminControllerWebMvcTest {
               "administrativeAreaId": 9,
               "timezone": "Asia/Ho_Chi_Minh",
               "status": "ACTIVE",
+              "bookable": true,
               "openingHours": [
                 {
                   "dayOfWeek": "MONDAY",
@@ -140,7 +141,8 @@ class StationAdminControllerWebMvcTest {
                 .andExpect(header().string("Location", "/api/v1/stations/" + STATION_ID))
                 .andExpect(jsonPath("$.id").value(STATION_ID.toString()))
                 .andExpect(jsonPath("$.name").value("Trạm sạc nhanh VinFast Mỹ Đình"))
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.bookable").value(true));
     }
 
     @Test
@@ -319,6 +321,7 @@ class StationAdminControllerWebMvcTest {
                 null,
                 "Asia/Ho_Chi_Minh",
                 StationStatus.ACTIVE,
+                true,
                 List.of(StationServiceType.CAR_CHARGING),
                 List.of(),
                 List.of(),

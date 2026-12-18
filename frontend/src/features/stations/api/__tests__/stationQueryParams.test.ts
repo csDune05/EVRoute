@@ -8,6 +8,12 @@ import {
 } from '@/features/stations/api/stationQueryParams';
 
 describe('stationQueryParams', () => {
+  it('preserves explicit false and omits an unspecified bookable filter', () => {
+    expect(buildStationQueryParams({ bookable: false })).toEqual({ bookable: false });
+    expect(buildStationQueryParams({})).not.toHaveProperty('bookable');
+    expect(filterStateToQueryParams(EMPTY_STATION_FILTERS).bookable).toBeUndefined();
+  });
+
   it('omits q when trimmed length is less than 2 characters', () => {
     expect(buildStationQueryParams({ q: ' a ' })).toEqual({});
     expect(buildStationQueryParams({ q: '  Hoan Kiem  ' })).toEqual({ q: 'Hoan Kiem' });
@@ -24,6 +30,7 @@ describe('stationQueryParams', () => {
       minPowerKw: 60,
       openNow: true,
       hasPrice: true,
+      bookable: true,
       limit: 2000,
     });
 
@@ -37,6 +44,7 @@ describe('stationQueryParams', () => {
       minPowerKw: 60,
       openNow: true,
       hasPrice: true,
+      bookable: true,
       limit: 2000,
     });
   });
@@ -62,10 +70,11 @@ describe('stationQueryParams', () => {
       openNow: true,
       includeUnknownOpeningHours: true,
       hasPrice: true,
+      bookableOnly: true,
       favoritesOnly: true,
     };
 
-    expect(countActiveStationFilters(active)).toBe(6);
+    expect(countActiveStationFilters(active)).toBe(7);
     expect(filterStateToQueryParams(active)).toEqual({
       serviceTypes: ['CAR_CHARGING'],
       currentTypes: ['DC'],
@@ -76,6 +85,7 @@ describe('stationQueryParams', () => {
       openNow: true,
       includeUnknownOpeningHours: true,
       hasPrice: true,
+      bookable: true,
     });
   });
 });

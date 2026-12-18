@@ -59,6 +59,9 @@ public class StationJpaEntity {
     @Column(name = "status", nullable = false, columnDefinition = "station_status")
     private StationStatus status;
 
+    @Column(name = "bookable", nullable = false)
+    private boolean bookable;
+
     @Column(name = "last_verified_at")
     private Instant lastVerifiedAt;
 
@@ -83,6 +86,7 @@ public class StationJpaEntity {
             String phoneNumber,
             String imageUrl,
             StationStatus status,
+            boolean bookable,
             Instant lastVerifiedAt,
             String note,
             Instant now
@@ -99,6 +103,7 @@ public class StationJpaEntity {
         entity.phoneNumber = phoneNumber;
         entity.imageUrl = imageUrl;
         entity.status = status;
+        entity.bookable = bookable;
         entity.lastVerifiedAt = lastVerifiedAt;
         entity.note = note;
         entity.createdAt = now;
@@ -118,6 +123,7 @@ public class StationJpaEntity {
             String phoneNumber,
             String imageUrl,
             StationStatus status,
+            boolean bookable,
             Instant lastVerifiedAt,
             String note,
             Instant now
@@ -132,6 +138,7 @@ public class StationJpaEntity {
         this.phoneNumber = phoneNumber;
         this.imageUrl = imageUrl;
         this.status = status;
+        this.bookable = bookable;
         this.lastVerifiedAt = lastVerifiedAt;
         this.note = note;
         this.updatedAt = now;

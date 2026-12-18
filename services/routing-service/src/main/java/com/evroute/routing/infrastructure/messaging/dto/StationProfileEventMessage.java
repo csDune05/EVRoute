@@ -17,6 +17,7 @@ public record StationProfileEventMessage(
         String name,
         String address,
         String status,
+        Boolean bookable,
         String timezone,
         GeoPointMessage location,
         Boolean coordinateConfidenceLow,

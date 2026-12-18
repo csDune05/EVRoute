@@ -33,6 +33,7 @@ class StationEventPayloadMapperTest {
                   "name": "Trạm sạc VinFast Tràng Tiền",
                   "address": "24 Hai Bà Trưng, Hoàn Kiếm, Hà Nội",
                   "status": "ACTIVE",
+                  "bookable": true,
                   "timezone": "Asia/Ho_Chi_Minh",
                   "location": { "latitude": 21.0245, "longitude": 105.8532 },
                   "coordinateConfidenceLow": false,
@@ -60,6 +61,7 @@ class StationEventPayloadMapperTest {
         assertThat(payload.eventId()).isEqualTo(eventId);
         assertThat(payload.stationId()).isEqualTo(stationId);
         assertThat(payload.status()).isEqualTo(StationStatus.ACTIVE);
+        assertThat(payload.bookable()).isTrue();
         assertThat(payload.location().latitude()).isEqualTo(21.0245);
         assertThat(payload.administrativeAreaId()).isEqualTo(1);
         assertThat(payload.administrativeAreaName()).isEqualTo("Hoàn Kiếm");
@@ -100,6 +102,27 @@ class StationEventPayloadMapperTest {
         assertThat(payload.totalOperationalPorts()).isEqualTo(6);
         assertThat(payload.totalAvailablePorts()).isNull();
         assertThat(payload.latestObservedAt()).isNull();
+    }
+
+    @Test
+    void parseProfileEvent_shouldDefaultBookableToFalseWhenOmittedInLegacyPayload() {
+        UUID eventId = UUID.randomUUID();
+        UUID stationId = UUID.randomUUID();
+        String legacyJson = """
+                {
+                  "eventId": "%s",
+                  "occurredAt": "2026-12-14T03:00:00Z",
+                  "stationId": "%s",
+                  "name": "Trạm Legacy",
+                  "address": "Hà Nội",
+                  "status": "ACTIVE",
+                  "timezone": "Asia/Ho_Chi_Minh"
+                }
+                """.formatted(eventId, stationId);
+
+        StationProfileSyncPayload payload = mapper.parseProfileEvent(legacyJson);
+
+        assertThat(payload.bookable()).isFalse();
     }
 
     @Test

@@ -74,7 +74,8 @@ class EvTripPlanIntegrationTest {
                 true,
                 false,
                 null,
-                true
+                true,
+                false
         );
         // 10 kWh battery @ 25% SoC, 15% reserve, 20 kWh/100km -> usable 5 km before reserve;
         // direct ~11 km requires 2.2 kWh (22%) -> MUST charge once along Hoan Kiem -> My Dinh corridor!

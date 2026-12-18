@@ -176,6 +176,7 @@ class FindRouteToBestStationUseCaseImplTest {
                 "Hà Nội",
                 new GeoPoint(21.03, 105.85),
                 StationStatus.ACTIVE,
+                true,
                 "Asia/Ho_Chi_Minh",
                 List.of(),
                 List.of("CCS2"),

@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  CalendarCheck2,
   Clock,
   Loader2,
   Navigation,
@@ -69,6 +70,7 @@ export function StationPreviewSheet({
   const detail = detailQuery.data ?? null;
   const stationName = detail?.name ?? initialPin?.name ?? 'Đang tải trạm sạc...';
   const status: StationStatus = detail?.status ?? initialPin?.status ?? StationStatus.UNKNOWN;
+  const isBookable = Boolean(detail?.bookable ?? initialPin?.bookable);
   const serviceTypes = detail?.serviceTypes ?? initialPin?.serviceTypes ?? [];
   const openingStatus: OpeningStatus =
     detail?.openingStatus ?? initialPin?.openingStatus ?? OpeningStatus.UNKNOWN;
@@ -206,17 +208,26 @@ export function StationPreviewSheet({
         )}
 
         <div className="flex items-center justify-between gap-2">
-          {availabilityQuery.isLoading ? (
-            <Skeleton className="h-5 w-40 rounded-full" />
-          ) : (
-            <AvailabilityBadge
-              state={availabilitySummary.state}
-              freshness={availabilitySummary.freshness}
-              availableCount={availabilitySummary.availableCount}
-              totalCount={availabilitySummary.totalCount}
-              size="sm"
-            />
-          )}
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            {availabilityQuery.isLoading ? (
+              <Skeleton className="h-5 w-40 rounded-full" />
+            ) : (
+              <AvailabilityBadge
+                state={availabilitySummary.state}
+                freshness={availabilitySummary.freshness}
+                availableCount={availabilitySummary.availableCount}
+                totalCount={availabilitySummary.totalCount}
+                size="sm"
+              />
+            )}
+
+            {isBookable && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">
+                <CalendarCheck2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Hỗ trợ đặt chỗ</span>
+              </span>
+            )}
+          </div>
 
           <button
             type="button"

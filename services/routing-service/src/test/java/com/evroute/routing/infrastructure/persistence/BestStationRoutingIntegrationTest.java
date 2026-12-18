@@ -83,7 +83,8 @@ class BestStationRoutingIntegrationTest {
                 true,
                 false,
                 null,
-                true
+                true,
+                false
         );
         FindBestStationRouteCommand command = new FindBestStationRouteCommand(
                 HOAN_KIEM,
@@ -110,7 +111,7 @@ class BestStationRoutingIntegrationTest {
     void execute_shouldThrowNoSuitableStationFound_whenMinPowerUnreachable() {
         StationCandidateFilter impossibleFilter = new StationCandidateFilter(
                 List.of(), List.of(), List.of(), new BigDecimal("9999"),
-                null, null, true, true, false, null, true
+                null, null, true, true, false, null, true, false
         );
         FindBestStationRouteCommand command = new FindBestStationRouteCommand(
                 HOAN_KIEM,

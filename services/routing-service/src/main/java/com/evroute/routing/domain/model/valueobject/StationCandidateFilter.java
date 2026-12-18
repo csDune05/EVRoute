@@ -20,7 +20,8 @@ public record StationCandidateFilter(
         boolean includeUnknownOpeningHours,
         boolean requireKnownAvailability,
         Integer minAvailablePorts,
-        boolean excludeLowConfidenceCoordinates
+        boolean excludeLowConfidenceCoordinates,
+        boolean bookableOnly
 ) {
 
     public StationCandidateFilter {
@@ -54,7 +55,8 @@ public record StationCandidateFilter(
                 true,
                 false,
                 null,
-                true
+                true,
+                false
         );
     }
 

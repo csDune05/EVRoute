@@ -117,6 +117,7 @@ class StationAdminWriteIntegrationTest {
                 "19001111",
                 null,
                 StationStatus.ACTIVE,
+                true,
                 null,
                 "Created by Slice A2 integration test",
                 List.of(new DailyOpeningHours(
@@ -173,6 +174,7 @@ class StationAdminWriteIntegrationTest {
                 "19002222",
                 null,
                 StationStatus.MAINTENANCE,
+                false,
                 null,
                 "Updated by Slice A2 integration test",
                 List.of(new DailyOpeningHours(
@@ -244,6 +246,7 @@ class StationAdminWriteIntegrationTest {
                 null,
                 null,
                 StationStatus.ACTIVE,
+                null,
                 null,
                 null,
                 List.of(),
@@ -330,6 +333,7 @@ class StationAdminWriteIntegrationTest {
                 StationStatus.ACTIVE,
                 null,
                 null,
+                null,
                 List.of(),
                 List.of(new StationServiceWriteSpec(
                         UUID.randomUUID(), StationServiceType.CAR_CHARGING, StationServiceStatus.OPERATIONAL,
@@ -352,6 +356,7 @@ class StationAdminWriteIntegrationTest {
                 null,
                 null,
                 StationStatus.ACTIVE,
+                null,
                 null,
                 null,
                 List.of(),

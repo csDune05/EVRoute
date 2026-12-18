@@ -147,7 +147,7 @@ class PlanEvTripUseCaseImplTest {
 
         StationReadCandidate corridorStation = new StationReadCandidate(
                 UUID.randomUUID(), "Trạm Sạc Cầu Giấy", "Cầu Giấy, Hà Nội", MID_STATION, StationStatus.ACTIVE,
-                "Asia/Ho_Chi_Minh", List.of(StationServiceType.CAR_CHARGING), List.of("CCS2"), List.of(),
+                true, "Asia/Ho_Chi_Minh", List.of(StationServiceType.CAR_CHARGING), List.of("CCS2"), List.of(),
                 new BigDecimal("120.0"), false, List.of(), List.of(),
                 150L, 10.0, AvailabilityState.UNKNOWN, null, null, null, null, null
         );
@@ -243,7 +243,7 @@ class PlanEvTripUseCaseImplTest {
 
         StationReadCandidate viaStation = new StationReadCandidate(
                 viaStationId, "Trạm Sạc VinFast Mỹ Đình", "Mỹ Đình, Hà Nội", MID_STATION, StationStatus.ACTIVE,
-                "Asia/Ho_Chi_Minh", List.of(StationServiceType.CAR_CHARGING), List.of("CCS2"), List.of(),
+                true, "Asia/Ho_Chi_Minh", List.of(StationServiceType.CAR_CHARGING), List.of("CCS2"), List.of(),
                 new BigDecimal("120.0"), false, List.of(), List.of(),
                 150L, 12.0, AvailabilityState.AVAILABLE, 4, 2, null, null, NOW
         );
@@ -309,7 +309,7 @@ class PlanEvTripUseCaseImplTest {
 
         StationReadCandidate viaStation = new StationReadCandidate(
                 viaStationId, "Trạm Sạc Xa", "Sóc Sơn, Hà Nội", MID_STATION, StationStatus.ACTIVE,
-                "Asia/Ho_Chi_Minh", List.of(StationServiceType.CAR_CHARGING), List.of("CCS2"), List.of(),
+                true, "Asia/Ho_Chi_Minh", List.of(StationServiceType.CAR_CHARGING), List.of("CCS2"), List.of(),
                 new BigDecimal("60.0"), false, List.of(), List.of(),
                 150L, 10.0, AvailabilityState.UNKNOWN, null, null, null, null, null
         );

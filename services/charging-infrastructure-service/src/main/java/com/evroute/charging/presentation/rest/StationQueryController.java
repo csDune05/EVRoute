@@ -100,6 +100,8 @@ public class StationQueryController {
             @RequestParam(required = false) String openNow,
             @Parameter(description = "Khi `openNow=true`, cho phép giữ cả trạm chưa rõ giờ mở cửa.", example = "false")
             @RequestParam(required = false) String includeUnknownOpeningHours,
+            @Parameter(description = "Lọc trạm hỗ trợ đặt chỗ trực tuyến (`true`/`false`).")
+            @RequestParam(required = false) String bookable,
             @Parameter(description = "Trạng thái trạm (mặc định `ACTIVE`).", example = "ACTIVE")
             @RequestParam(required = false) List<String> statuses,
             @Parameter(description = "Sắp xếp: `name,asc|desc`, `maxPowerKw,desc|asc`, `updatedAt,desc|asc`.",
@@ -113,7 +115,7 @@ public class StationQueryController {
         RawStationFilterParams raw = new RawStationFilterParams(
                 q, bbox, administrativeAreaIds, operatorIds, serviceTypes, connectorTypeCodes,
                 currentTypes, minPowerKw, maxPowerKw, priceType, maxPriceAmount, hasPrice,
-                openNow, includeUnknownOpeningHours, statuses
+                openNow, includeUnknownOpeningHours, bookable, statuses
         );
         SearchStationsQuery query = filterParamParser.parseSearchStationsQuery(raw, sort, page, size);
 
@@ -166,6 +168,8 @@ public class StationQueryController {
             @RequestParam(required = false) String openNow,
             @Parameter(description = "Giữ trạm chưa rõ giờ mở cửa khi `openNow=true`.")
             @RequestParam(required = false) String includeUnknownOpeningHours,
+            @Parameter(description = "Lọc trạm hỗ trợ đặt chỗ trực tuyến (`true`/`false`).")
+            @RequestParam(required = false) String bookable,
             @Parameter(description = "Trạng thái trạm (mặc định `ACTIVE`).")
             @RequestParam(required = false) List<String> statuses,
             @Parameter(description = "Số marker tối đa (1..2000, mặc định 2000).", example = "500")
@@ -174,7 +178,7 @@ public class StationQueryController {
         RawStationFilterParams raw = new RawStationFilterParams(
                 q, bbox, administrativeAreaIds, operatorIds, serviceTypes, connectorTypeCodes,
                 currentTypes, minPowerKw, maxPowerKw, priceType, maxPriceAmount, hasPrice,
-                openNow, includeUnknownOpeningHours, statuses
+                openNow, includeUnknownOpeningHours, bookable, statuses
         );
         GetStationMapPinsQuery query = filterParamParser.parseMapPinsQuery(raw, limit);
 
@@ -228,6 +232,8 @@ public class StationQueryController {
             @RequestParam(required = false) String openNow,
             @Parameter(description = "Giữ trạm chưa rõ giờ mở cửa khi `openNow=true`.")
             @RequestParam(required = false) String includeUnknownOpeningHours,
+            @Parameter(description = "Lọc trạm hỗ trợ đặt chỗ trực tuyến (`true`/`false`).")
+            @RequestParam(required = false) String bookable,
             @Parameter(description = "Trạng thái trạm (mặc định `ACTIVE`).")
             @RequestParam(required = false) List<String> statuses,
             @Parameter(description = "Chỉ số trang bắt đầu từ 0.", example = "0")
@@ -238,7 +244,7 @@ public class StationQueryController {
         RawStationFilterParams raw = new RawStationFilterParams(
                 null, null, administrativeAreaIds, operatorIds, serviceTypes, connectorTypeCodes,
                 currentTypes, minPowerKw, maxPowerKw, priceType, maxPriceAmount, hasPrice,
-                openNow, includeUnknownOpeningHours, statuses
+                openNow, includeUnknownOpeningHours, bookable, statuses
         );
         FindNearbyStationsQuery query = filterParamParser.parseNearbyStationsQuery(
                 latitude, longitude, radiusMeters, raw, page, size

@@ -7,10 +7,12 @@ import com.evroute.charging.domain.model.entity.ChargingCapability;
 import com.evroute.charging.domain.model.entity.ServicePrice;
 import com.evroute.charging.domain.model.entity.StationService;
 import com.evroute.charging.domain.model.projection.AdministrativeAreaSummary;
+import com.evroute.charging.domain.model.projection.BookableCapabilitySnapshot;
 import com.evroute.charging.domain.model.projection.ConnectorTypeSummary;
 import com.evroute.charging.domain.model.projection.NearbyStationSummary;
 import com.evroute.charging.domain.model.projection.OperatorSummary;
 import com.evroute.charging.domain.model.projection.PriceSummary;
+import com.evroute.charging.domain.model.projection.StationBookingSnapshot;
 import com.evroute.charging.domain.model.projection.StationDetail;
 import com.evroute.charging.domain.model.projection.StationMapPin;
 import com.evroute.charging.domain.model.projection.StationMapPinResult;
@@ -23,6 +25,7 @@ import com.evroute.charging.domain.model.valueobject.DailyOpeningHours;
 import com.evroute.charging.domain.model.valueobject.Money;
 import com.evroute.charging.domain.model.valueobject.OpeningPeriod;
 import com.evroute.charging.presentation.rest.dto.response.AdministrativeAreaSummaryResponse;
+import com.evroute.charging.presentation.rest.dto.response.BookableCapabilitySnapshotResponse;
 import com.evroute.charging.presentation.rest.dto.response.ChargingAvailabilityItemResponse;
 import com.evroute.charging.presentation.rest.dto.response.ChargingCapabilityResponse;
 import com.evroute.charging.presentation.rest.dto.response.ConnectorTypeSummaryResponse;
@@ -38,6 +41,7 @@ import com.evroute.charging.presentation.rest.dto.response.PriceSummaryResponse;
 import com.evroute.charging.presentation.rest.dto.response.ServiceAvailabilityResponse;
 import com.evroute.charging.presentation.rest.dto.response.ServicePriceResponse;
 import com.evroute.charging.presentation.rest.dto.response.StationAvailabilityResponse;
+import com.evroute.charging.presentation.rest.dto.response.StationBookingSnapshotResponse;
 import com.evroute.charging.presentation.rest.dto.response.StationDetailResponse;
 import com.evroute.charging.presentation.rest.dto.response.StationMapPinItemResponse;
 import com.evroute.charging.presentation.rest.dto.response.StationMapPinResponse;
@@ -74,6 +78,7 @@ public class StationRestMapper {
                 toAreaSummaryResponse(summary.administrativeArea()),
                 summary.timezone(),
                 summary.status(),
+                summary.bookable(),
                 summary.serviceTypes(),
                 toOperatorSummaryResponses(summary.operators()),
                 toConnectorSummaryResponses(summary.connectorTypes()),
@@ -123,6 +128,7 @@ public class StationRestMapper {
                 toAreaSummaryResponse(summary.administrativeArea()),
                 summary.timezone(),
                 summary.status(),
+                summary.bookable(),
                 summary.serviceTypes(),
                 toOperatorSummaryResponses(summary.operators()),
                 toConnectorSummaryResponses(summary.connectorTypes()),
@@ -154,6 +160,43 @@ public class StationRestMapper {
         );
     }
 
+    public StationBookingSnapshotResponse toStationBookingSnapshotResponse(StationBookingSnapshot snapshot) {
+        List<BookableCapabilitySnapshotResponse> capabilities = snapshot.capabilities().stream()
+                .map(StationRestMapper::toBookableCapabilitySnapshotResponse)
+                .toList();
+
+        return new StationBookingSnapshotResponse(
+                snapshot.stationId(),
+                snapshot.name(),
+                snapshot.address(),
+                snapshot.status(),
+                snapshot.bookable(),
+                snapshot.timezone(),
+                capabilities
+        );
+    }
+
+    private static BookableCapabilitySnapshotResponse toBookableCapabilitySnapshotResponse(
+            BookableCapabilitySnapshot item
+    ) {
+        return new BookableCapabilitySnapshotResponse(
+                item.capabilityId(),
+                item.serviceId(),
+                item.serviceType(),
+                item.serviceStatus(),
+                item.connectorTypeCode(),
+                item.currentType(),
+                item.maxPowerKw(),
+                item.compatibleBatteryType(),
+                item.totalCount(),
+                item.operationalCount(),
+                item.availableCount(),
+                item.referencePriceType(),
+                item.referencePriceAmount(),
+                item.referencePriceCurrency()
+        );
+    }
+
     private NearbyStationSummaryResponse toNearbyStationSummaryResponse(NearbyStationSummary nearby) {
         StationSummary summary = nearby.station();
 
@@ -165,6 +208,7 @@ public class StationRestMapper {
                 toAreaSummaryResponse(summary.administrativeArea()),
                 summary.timezone(),
                 summary.status(),
+                summary.bookable(),
                 summary.serviceTypes(),
                 toOperatorSummaryResponses(summary.operators()),
                 toConnectorSummaryResponses(summary.connectorTypes()),
@@ -185,6 +229,7 @@ public class StationRestMapper {
                 pin.name(),
                 GeoPointResponse.from(pin.location()),
                 pin.status(),
+                pin.bookable(),
                 pin.serviceTypes(),
                 pin.maximumPowerKw(),
                 pin.openingStatus()

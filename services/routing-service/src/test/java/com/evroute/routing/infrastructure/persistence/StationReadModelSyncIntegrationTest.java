@@ -6,6 +6,9 @@ import com.evroute.routing.common.model.GeoPoint;
 import com.evroute.routing.domain.enums.AvailabilityState;
 import com.evroute.routing.domain.enums.StationStatus;
 import com.evroute.routing.domain.enums.StationSyncOutcome;
+import com.evroute.routing.domain.enums.VehicleProfileCode;
+import com.evroute.routing.domain.model.valueobject.StationCandidateFilter;
+import com.evroute.routing.infrastructure.persistence.query.StationReadModelCandidateQuery;
 import com.evroute.routing.domain.model.projection.StationSyncState;
 import com.evroute.routing.domain.model.valueobject.StationAvailabilitySyncPayload;
 import com.evroute.routing.domain.model.valueobject.StationProfileSyncPayload;
@@ -17,6 +20,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -29,6 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("integration")
 @SpringBootTest
+@ActiveProfiles("integration")
+@Sql("/db/r0-graph-fixture.sql")
 @Transactional
 @TestPropertySource(properties = {
         "spring.kafka.listener.auto-startup=false"
@@ -48,6 +55,38 @@ class StationReadModelSyncIntegrationTest {
 
     @Autowired
     private NamedParameterJdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private StationReadModelCandidateQuery candidateQuery;
+
+    @Test
+    void syncProfile_shouldPersistBookableAndApplyCandidateFilterWithoutLosingFlagOnAvailability() {
+        UUID stationId = UUID.randomUUID();
+        Instant time = Instant.parse("2026-12-18T03:00:00Z");
+        var profile = buildProfile(UUID.randomUUID(), time, stationId, "R0 booking candidate", HOAN_KIEM);
+        syncStationProfileUseCase.execute(profile);
+        var bookableFilter = new StationCandidateFilter(
+                List.of(), List.of(), List.of(), null, null, null, false, true, false, null, false, true);
+
+        assertThat(candidateQuery.findCandidatesWithinRadius(HOAN_KIEM, VehicleProfileCode.CAR,
+                1000, bookableFilter, 100)).anyMatch(station -> station.stationId().equals(stationId));
+
+        syncStationAvailabilityUseCase.execute(new StationAvailabilitySyncPayload(UUID.randomUUID(),
+                time.plusSeconds(1), stationId, StationStatus.ACTIVE, AvailabilityState.AVAILABLE,
+                4, 2, null, null, time, "[]"));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT bookable FROM routing.station_read_model WHERE station_id = :id",
+                Map.of("id", stationId), Boolean.class)).isTrue();
+
+        jdbcTemplate.update("UPDATE routing.station_read_model SET bookable = false WHERE station_id = :id",
+                Map.of("id", stationId));
+
+        assertThat(candidateQuery.findCandidatesWithinRadius(HOAN_KIEM, VehicleProfileCode.CAR,
+                1000, bookableFilter, 100)).noneMatch(station -> station.stationId().equals(stationId));
+        assertThat(candidateQuery.findCandidatesWithinRadius(HOAN_KIEM, VehicleProfileCode.CAR,
+                1000, StationCandidateFilter.defaults(), 100))
+                .anyMatch(station -> station.stationId().equals(stationId));
+    }
 
     @Test
     void syncProfile_shouldPreSnapCarAndMotorcycleNodesAndGuardDuplicateAndStaleEvents() {
@@ -133,6 +172,7 @@ class StationReadModelSyncIntegrationTest {
                 name,
                 "1 Đinh Tiên Hoàng, Hoàn Kiếm, Hà Nội",
                 StationStatus.ACTIVE,
+                true,
                 "Asia/Ho_Chi_Minh",
                 location,
                 false,

@@ -20,6 +20,7 @@ public record StationReadCandidate(
         String address,
         GeoPoint location,
         StationStatus status,
+        boolean bookable,
         String timezone,
         List<StationServiceType> serviceTypes,
         List<String> connectorTypeCodes,

@@ -234,6 +234,7 @@ class StationSummaryAssemblerTest {
                 "DISTRICT",
                 "Asia/Ho_Chi_Minh",
                 status,
+                true,
                 "1900232389",
                 "https://cdn.evroute.vn/station.jpg",
                 EVAL_TIME,

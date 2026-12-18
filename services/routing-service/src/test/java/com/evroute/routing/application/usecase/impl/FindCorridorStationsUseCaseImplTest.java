@@ -180,6 +180,7 @@ class FindCorridorStationsUseCaseImplTest {
                 "Hà Nội",
                 point,
                 StationStatus.ACTIVE,
+                true,
                 "Asia/Ho_Chi_Minh",
                 List.of(StationServiceType.CAR_CHARGING),
                 List.of("CCS2"),

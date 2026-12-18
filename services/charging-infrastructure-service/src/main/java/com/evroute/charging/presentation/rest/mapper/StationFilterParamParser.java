@@ -191,6 +191,7 @@ public class StationFilterParamParser {
         Boolean includeUnknown = parseOptionalBoolean(
                 raw.includeUnknownOpeningHours(), "includeUnknownOpeningHours", violations
         );
+        Boolean bookable = parseOptionalBoolean(raw.bookable(), "bookable", violations);
         Set<StationStatus> statuses = parseEnumSet(
                 raw.statuses(), StationStatus.class, "statuses", violations
         );
@@ -214,6 +215,7 @@ public class StationFilterParamParser {
                 .hasPrice(hasPrice)
                 .openNow(openNow)
                 .includeUnknownOpeningHours(Boolean.TRUE.equals(includeUnknown))
+                .bookable(bookable)
                 .statuses(statuses)
                 .build();
     }
@@ -606,6 +608,7 @@ public class StationFilterParamParser {
             String hasPrice,
             String openNow,
             String includeUnknownOpeningHours,
+            String bookable,
             List<String> statuses
     ) {
     }

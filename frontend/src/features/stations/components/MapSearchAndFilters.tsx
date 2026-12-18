@@ -1,6 +1,7 @@
 import {
   BatteryCharging,
   Bike,
+  CalendarCheck2,
   Car,
   Clock,
   Loader2,
@@ -138,6 +139,13 @@ export function MapSearchAndFilters({
     onFiltersChange({
       ...filters,
       hasPrice: !filters.hasPrice,
+    });
+  };
+
+  const toggleBookableOnly = () => {
+    onFiltersChange({
+      ...filters,
+      bookableOnly: !filters.bookableOnly,
     });
   };
 
@@ -329,6 +337,12 @@ export function MapSearchAndFilters({
               : 'Yêu thích'
           }
           onClick={toggleFavoritesOnly}
+        />
+        <QuickFilterChip
+          isActive={filters.bookableOnly}
+          icon={<CalendarCheck2 className="h-3.5 w-3.5" aria-hidden="true" />}
+          label="Có thể đặt chỗ"
+          onClick={toggleBookableOnly}
         />
         <QuickFilterChip
           isActive={isCarActive}

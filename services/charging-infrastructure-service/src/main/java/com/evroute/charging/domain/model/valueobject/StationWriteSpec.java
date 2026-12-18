@@ -28,6 +28,7 @@ public record StationWriteSpec(
         String phoneNumber,
         String imageUrl,
         StationStatus status,
+        Boolean bookable,
         Instant lastVerifiedAt,
         String note,
         List<DailyOpeningHours> openingHours,

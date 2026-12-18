@@ -65,6 +65,7 @@ class StationEventFactoryTest {
                 null,
                 "Asia/Ho_Chi_Minh",
                 StationStatus.ACTIVE,
+                true,
                 List.of(StationServiceType.CAR_CHARGING),
                 List.of(new OperatorSummary(OPERATOR_ID, "VinFast")),
                 List.of(new ConnectorTypeSummary("CCS2", "CCS Combo 2")),
@@ -134,6 +135,7 @@ class StationEventFactoryTest {
         assertThat(event.eventType()).isEqualTo("STATION_PROFILE_CHANGED");
         assertThat(event.schemaVersion()).isEqualTo(1);
         assertThat(event.stationId()).isEqualTo(STATION_ID);
+        assertThat(event.bookable()).isTrue();
         assertThat(event.coordinateConfidenceLow()).isTrue();
         assertThat(event.connectorTypeCodes()).containsExactly("CCS2");
         assertThat(event.currentTypes()).containsExactly(ChargingCurrentType.DC);
