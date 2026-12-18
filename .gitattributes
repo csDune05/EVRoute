@@ -1,0 +1,2 @@
+# Full database snapshots remain byte-identical SQL and use Git LFS for large files.
+docs/database/snapshots/20261218T094040Z/*.sql filter=lfs diff=lfs merge=lfs -text
