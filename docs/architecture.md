@@ -211,6 +211,9 @@ sequenceDiagram
 - Inside `evroute-net`, containers communicate via Compose service DNS names (`charging-infrastructure-service:5001`, `routing-service:5002`, `kafka:29092`), never `localhost`.
 - Both backend microservices expose only internal Docker ports (`expose`) without publishing host ports, guaranteeing that external traffic cannot bypass the API Gateway.
 - Database migrations are stored versioned under each service's `src/main/resources/db/migration/` directory.
+  Charging and Routing run Flyway before Hibernate validation. Existing databases require an explicit,
+  audited baseline; empty databases use the reviewed B3/B2 schema baselines. Catalog/road-graph rows
+  are imported separately. See [database migration operations](operations/database-migrations.md).
 
 ---
 

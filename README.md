@@ -181,6 +181,11 @@ Mở trình duyệt tại: `http://localhost:5173`
 
 ## Kiểm thử & Xác minh chất lượng
 
+Charging và Routing dùng Flyway để quản lý schema, đồng thời giữ `ddl-auto=validate`.
+Trước lần chạy image mới trên DB có sẵn, thực hiện kiểm kê và baseline chủ động theo
+[hướng dẫn migration](docs/operations/database-migrations.md). Không bật tự động baseline.
+DB mới được tạo schema bằng migration; catalog và đồ thị định tuyến cần nhập dữ liệu riêng.
+
 ### Backend (Unit Test, `@WebMvcTest` & ArchUnit)
 Chạy Maven test trong từng module (`gateway` hoặc bất kỳ service nào dưới `services/`):
 ```powershell
